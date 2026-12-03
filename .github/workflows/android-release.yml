@@ -1,0 +1,54 @@
+# The Google Play release without Codemagic: builds the signed app bundle and
+# sends it to the production track. Needs these repository secrets:
+#   ANDROID_KEYSTORE_BASE64   the upload keystore (.jks), base64-encoded
+#   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   PLAY_SERVICE_ACCOUNT_JSON a Google Play service account key (JSON)
+# Runs when pushed to the android-release branch, or by hand.
+name: Android release (GitHub)
+
+on:
+  push:
+    branches: [android-release]
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check the secrets are there
+        env:
+          K: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          P: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          [ -n "$K" ] || { echo "ANDROID_KEYSTORE_BASE64 isn't set."; exit 1; }
+          [ -n "$P" ] || { echo "PLAY_SERVICE_ACCOUNT_JSON isn't set."; exit 1; }
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+      - name: Capacitor sync
+        run: npx cap sync android
+      - name: Build the signed app bundle
+        env:
+          K: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CM_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$K" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export CM_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+          cd android && chmod +x gradlew && ./gradlew bundleRelease
+          rm -f "$RUNNER_TEMP/upload.jks"
+      - name: Send it to Google Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          pip install --quiet google-auth requests
+          python3 tools/play-upload.py android/app/build/outputs/bundle/release/app-release.aab
