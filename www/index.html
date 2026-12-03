@@ -1283,11 +1283,11 @@ window._ddFirestore = function () {
             <p class="diff-desc" style="color:#aa3333;">The dungeon does not play fair at this level. Neither should you.</p>
             <div style="font-family:Cinzel,serif;font-size:0.6rem;color:#882222;margin-top:6px;letter-spacing:0.08em;">1 life · Sanity bar · Corrupted UI · Not for the faint of heart</div>
           </button>
-          <button class="diff-card" role="radio" aria-checked="false" data-diff="Impossible" onclick="pickDiff(this)" aria-label="Impossible. One life, no revives. Enemies have 80 percent more health and 60 percent more attack. Potions heal half. Double gold and experience. Most players will not finish a single floor.">
+          <button class="diff-card" role="radio" aria-checked="false" data-diff="Impossible" onclick="pickDiff(this)" aria-label="Impossible. One life, no revives of any kind. Enemies have 120 percent more health and hit 2.2 times as hard. No potions in a fight, and potions heal half. No merchant on floors 4 to 6. Double gold and experience. Most players will not finish a single floor.">
             <div class="diff-name" style="color:#ff2222;">💀 Impossible</div>
             <div class="diff-lives" style="color:#ff2222;">❤️ One Life · No Revives</div>
             <p class="diff-desc" style="color:#bb3333;">Everything is stronger. Most players will not finish a single floor.</p>
-            <div style="font-family:Cinzel,serif;font-size:0.6rem;color:#992222;margin-top:6px;letter-spacing:0.08em;">+80% enemy HP · +60% enemy attack · Potions heal half · Double gold and XP</div>
+            <div style="font-family:Cinzel,serif;font-size:0.6rem;color:#992222;margin-top:6px;letter-spacing:0.08em;">+120% enemy HP · 2.2× enemy damage · No potions in fights · No revives · Double gold and XP</div>
           </button>
           <button class="diff-card" role="radio" aria-checked="false" data-diff="Endless" onclick="pickDiff(this)" aria-label="Endless mode. The dungeon never ends. Keep descending forever until you die. Your floor depth is your score.">
             <span class="diff-icon" aria-hidden="true">⬇</span>
@@ -4804,7 +4804,7 @@ window._ddFirestore = function () {
       </div>
       <div class="help-entry" tabindex="0">
         <div class="help-title" role="heading" aria-level="2">The Void Reaper</div>
-        <div class="help-body">A world event that builds over 7 days. A progress bar appears on the main menu as the Void Reaper awakens. When fully awake a 300 HP boss fight becomes available. Players get a strength bonus. Damage carries over between attempts — every hit counts even if you die. 3 phases, each stronger. Defeat him in 16 hours or all dungeon enemies are 25% stronger for 24 hours as punishment. Win to earn Mystery Coins.</div>
+        <div class="help-body">A world boss every player fights together. It sleeps for 7 to 20 days while a progress bar fills on the main menu, then wakes with 2,000,000 shared HP. You fight as your character: your real HP, attack, weapon, crits, enchantments, damage type and gun. It is weak to Holy and drinks in Corruption, and it hits back harder the higher your level, less through your defense. Damage carries over between attempts — every hit counts even if you die. 3 phases, each stronger. Defeat it within 48 hours or every dungeon is cursed for 24 hours: enemies 50% stronger. When it falls, everyone who struck earns 2,000 gold and 50 Mystery Coins.</div>
       </div>
       <div class="help-entry" tabindex="0">
         <div class="help-title" role="heading" aria-level="2">Account System</div>
@@ -5557,6 +5557,7 @@ window._ddFirestore = function () {
       <button data-lang="Defend" class="menu-btn" onclick="vrAttack('defend')" aria-label="Defend and counterattack" style="padding:10px 4px;font-size:0.75rem;">🛡 Defend</button>
       <button class="menu-btn" onclick="vrHeal()" id="vrc-heal-btn" aria-label="Use a health potion" style="padding:10px 4px;font-size:0.75rem;border-color:#44aa44;color:#44aa44;">🧪 Potion (<span id="vrc-potion-count">3</span>)</button>
     </div>
+    <button class="menu-btn" onclick="vrGunAction()" id="vrc-gun" aria-label="Charge gun" style="display:none;margin-top:8px;width:100%;padding:10px 4px;font-size:0.75rem;border-color:#cc8800;color:#ffaa00;">🔫 Charge Gun</button>
   </div>
 </div>
 
@@ -6291,9 +6292,17 @@ window._ddFirestore = function () {
     <div class="access-option">
       <div class="access-option-info">
         <div class="access-option-name" style="color:#ff7777;">Void Reaper — Reset</div>
-        <div class="access-option-desc" style="color:#555;">Reset countdown back to 0%.</div>
+        <div class="access-option-desc" style="color:#555;">Reset countdown back to 0% for every player. Asks first.</div>
       </div>
       <button class="btn-ghost" onclick="devResetVoidReaper()" aria-label="Reset void reaper" style="border-color:#664444;color:#ffaaaa;">Reset</button>
+    </div>
+    <div class="access-option">
+      <div class="access-option-info">
+        <div class="access-option-name" style="color:#aaaaff;">Void Reaper — HP</div>
+        <div class="access-option-desc" style="color:#555;" id="dev-vr-hp-desc">The HP for this cycle and every new one.</div>
+        <input type="number" id="dev-vr-hp" min="1000" max="100000000" placeholder="2000000" aria-label="Void Reaper HP" style="margin-top:6px;width:100%;background:#111;color:#ddd;border:1px solid #333;padding:6px;">
+      </div>
+      <button class="btn-ghost" onclick="devSetVoidReaperHp()" aria-label="Set the Void Reaper's HP" style="border-color:#6644cc;color:#aaaaff;">Set HP</button>
     </div>
     <div class="access-option">
       <div class="access-option-info">
@@ -6434,7 +6443,7 @@ window._ddFirestore = function () {
 <div id="ov-username" role="dialog" aria-modal="true" aria-label="Choose username" style="display:none;position:fixed;inset:0;background:#050505ee;z-index:980;flex-direction:column;align-items:center;justify-content:center;padding:24px;">
   <div style="max-width:360px;width:100%;background:#0a0a0a;border:1px solid #333;padding:24px;border-radius:4px;">
     <div style="font-family:'Cinzel Decorative',cursive;font-size:1rem;color:#ffdd44;text-align:center;margin-bottom:8px;">Choose Your Username</div>
-    <p style="font-size:0.72rem;color:#888;font-family:'Cinzel',serif;text-align:center;margin-bottom:16px;line-height:1.7;">This is how you will appear on the global leaderboard. Letters, numbers and underscores only.</p>
+    <p style="font-size:0.72rem;color:#888;font-family:'Cinzel',serif;text-align:center;margin-bottom:16px;line-height:1.7;">This is how you will appear on the global leaderboard. Letters, numbers, underscores and spaces between words.</p>
     <input id="username-input" type="text" maxlength="20" placeholder="YourUsername"
       style="width:100%;padding:10px;background:#111;border:1px solid #333;color:#fff;font-family:'Cinzel',serif;font-size:0.85rem;margin-bottom:8px;box-sizing:border-box;text-align:center;"
       aria-label="Username" onkeydown="if(event.key==='Enter')submitUsername();" />
@@ -7432,12 +7441,12 @@ window._ddFirestore = function () {
   </div>
 </div>
 
-<script src="js/02-core-data-and-utilities.js?v=12.1.2"></script>
+<script src="js/02-core-data-and-utilities.js?v=12.4.1b"></script>
 <script src="js/03-character-creation.js?v=12.1.0"></script>
 <script src="js/04-dungeons-and-run-start.js?v=12.1.0"></script>
 <script src="js/05-floors-and-combat.js?v=12.1.0"></script>
-<script src="js/06-shadow-world-and-inventory.js?v=12.1.0"></script>
-<script src="js/07-shop.js?v=12.1.0"></script>
+<script src="js/06-shadow-world-and-inventory.js?v=12.4.1"></script>
+<script src="js/07-shop.js?v=12.4.1"></script>
 <script src="js/08-global-chat-system.js?v=12.1.0"></script>
 <script src="js/09-multi-stage-boss.js?v=12.1.0"></script>
 <script src="js/10-tournament-system.js?v=12.1.0"></script>
@@ -7453,8 +7462,8 @@ window._ddFirestore = function () {
 <script src="js/20-restored-session-systems.js?v=12.1.0"></script>
 <script src="js/21-command-center.js?v=12.1.0"></script>
 <script src="js/22-endless-descent-afk-mode.js?v=12.1.0"></script>
-<script src="js/23-multi-enemy-combat-system.js?v=12.1.0"></script>
-<script src="js/24-embers-and-startup.js?v=12.1.0"></script>
+<script src="js/23-multi-enemy-combat-system.js?v=12.4.1"></script>
+<script src="js/24-embers-and-startup.js?v=12.4.1"></script>
 
 <!-- AFK SKILL PICK OVERLAY -->
 <div id="ov-afk-skill" role="dialog" aria-modal="true" aria-label="Choose skills from AFK level up" style="display:none;position:fixed;inset:0;background:#050505ee;z-index:985;flex-direction:column;align-items:center;justify-content:center;padding:20px;">
@@ -7496,7 +7505,7 @@ window._ddFirestore = function () {
 <div id="screen-afk" class="screen" role="main" aria-label="Endless Descent AFK Mode">
   <div style="max-width:420px;margin:0 auto;padding:16px;">
     <div style="text-align:center;margin-bottom:12px;">
-      <div style="font-family:'Cinzel',serif;font-size:0.55rem;letter-spacing:0.4em;color:#555;margin-bottom:4px;">ENDLESS DESCENT</div>
+      <div id="afk-mode-label" style="font-family:'Cinzel',serif;font-size:0.55rem;letter-spacing:0.4em;color:#555;margin-bottom:4px;">ENDLESS DESCENT</div>
       <div id="afk-floor-display" style="font-family:'Cinzel Decorative',cursive;font-size:2rem;color:#8888ff;" aria-live="polite" aria-label="Current floor">1</div>
       <div style="font-family:'Cinzel',serif;font-size:0.65rem;color:#555;letter-spacing:0.2em;">FLOOR</div>
     </div>
@@ -7866,6 +7875,7 @@ window._ddFirestore = function () {
 <script src="js/45-death-penalty.js?v=12.2.0"></script>
 <script src="js/46-corruption-update.js?v=12.4.0"></script>
 <script src="js/47-character-menu.js?v=12.4.0"></script>
+<script src="js/48-endless-plus.js?v=12.4.1b"></script>
 
 
 

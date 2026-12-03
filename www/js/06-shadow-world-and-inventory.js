@@ -961,6 +961,12 @@ function useItem(i) {
     useFirework(i);
     return;
   }
+  // 12.4.1 Impossible: no healing in a fight. Drink between fights (antidotes still work).
+  if (DS.diff === 'Impossible' && DS.inCombat && (item.type === 'elixir' || (item.type === 'potion' && (item.heal > 0 || item.healPct > 0)))) {
+    say('Impossible: no potions in a fight. Drink between fights.');
+    addLog('💀 Impossible: no potions in a fight.');
+    return;
+  }
   if (item.type === 'elixir') {
     var elixHeal = Math.round(DS.maxHp * item.healPct);
     if (DS.hp >= DS.maxHp) { say('Your health is already full. Save the elixir for when you need it.'); return; }
@@ -1527,8 +1533,8 @@ function saveProgress(completed) {
         if (['music-player','enchanter','soul-trap','skill-orb'].indexOf(i.type) !== -1) _singletonTypesSeen[i.type] = true;
       });
       var _namedSeen = {};
-      _globalInv.forEach(function(i) {
-        if (i.type === 'weapon' || i.type === 'armor') _namedSeen[i.type + '::' + i.name] = true;
+      _globalInv.forEach(function(i, n) {
+        if ((i.type === 'weapon' || i.type === 'armor') && _namedSeen[i.type + '::' + i.name] === undefined) _namedSeen[i.type + '::' + i.name] = n;
       });
       DS.inventory.forEach(function(item) {
         if (keepTypes.indexOf(item.type) === -1 && item.type !== 'weapon' && item.type !== 'armor') return;
@@ -1537,8 +1543,14 @@ function saveProgress(completed) {
           _singletonTypesSeen[item.type] = true;
         } else if (item.type === 'weapon' || item.type === 'armor') {
           var key = item.type + '::' + item.name;
-          if (_namedSeen[key]) return;
-          _namedSeen[key] = true;
+          if (_namedSeen[key] !== undefined) {
+            // 12.4.1: the run's copy (upgraded, swapped out) replaces the old
+            // saved one unless it's a lower level. It used to be dropped, so a
+            // level 50 weapon came back at level 21.
+            if (gearReplaces(item, _globalInv[_namedSeen[key]])) _globalInv[_namedSeen[key]] = item;
+            return;
+          }
+          _namedSeen[key] = _globalInv.length;
         }
         _globalInv.push(item);
       });

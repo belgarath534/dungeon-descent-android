@@ -39,10 +39,12 @@ function saveAFKData(o) { DDStore.setItem('dd_afk', JSON.stringify(o)); }
 function addDescentPoints(pts) {
   var s = getAFKSave();
   s.totalPoints = (s.totalPoints || 0) + pts;
-  s.bestFloor = Math.max(s.bestFloor || 0, AFK.floor);
+  // The Spire Beyond keeps its own record (12.4.1).
+  if (AFK.beyond) { DDStore.setItem('dd_spire_beyond', String(Math.max(afkBeyondBest(), AFK.floor))); }
+  else s.bestFloor = Math.max(s.bestFloor || 0, AFK.floor);
   saveAFKData(s);
   // Track for achievements
-  updateAchievementStat('afkBestFloor', AFK.floor);
+  if (!AFK.beyond) updateAchievementStat('afkBestFloor', AFK.floor);
   updateAchievementStat('afkTotalPoints', s.totalPoints);
   if (AFK.level >= 10 && AFK.floor >= 50) {
     updateAchievementStat('afkLevel10Floor50', 1);
@@ -52,6 +54,7 @@ function addDescentPoints(pts) {
 
 // ── SETUP SCREEN ──
 function initAFKSetup() {
+  setTimeout(function() { try { afkRenderBeyondButton(); } catch (e) {} }, 0);
   var s = getAFKSave();
   var pts = document.getElementById('afk-setup-points');
   if (pts) pts.textContent = (s.totalPoints || 0).toLocaleString();
@@ -100,7 +103,7 @@ function initAFKSetup() {
 }
 
 // ── START RUN ──
-function startAFKRun() {
+function startAFKRun(beyond) {
   var ch = CHARS[AFK.charIdx];
   if (!ch || !ch.name) { say('Select a character first.'); return; }
 
@@ -122,7 +125,9 @@ function startAFKRun() {
   var persistAtkBonus = (persistLvl - 1) * 1;
 
   AFK.running = true;
-  AFK.floor = 1;
+  // 12.4.1: the Spire Beyond starts past the summit.
+  AFK.beyond = beyond === true;
+  AFK.floor = AFK.beyond ? 1801 : 1;
   AFK.totalDmgDealt = 0;
   AFK.totalDmgTaken = 0;
   AFK.enemiesDefeated = 0;
@@ -136,7 +141,12 @@ function startAFKRun() {
     if (_aw) { var _awAtk = getWeaponAtk(_aw); if (Array.isArray(_awAtk)) _afkWepBonus = Math.floor((_awAtk[0]+_awAtk[1])/2); }
     var _aa = _jsonParseSafe(DDStore.getItem('dd_equipped_armor'), 'null');
     if (_aa) _afkDefBonus = _aa.defBase || _aa.defBonus || 0;
+    // 12.4.1 (js/48): the gear's enchantments work in Endless.
+    AFK._weapon = _aw || null; AFK._armor = _aa || null;
   } catch(e) {}
+  // 12.4.1: the stance you picked last, and a fresh count of fights, Rubies and chests.
+  try { AFK.stance = DDStore.getItem('dd_afk_stance') || 'balanced'; } catch (e) { AFK.stance = 'balanced'; }
+  AFK._fights = 0; AFK.rubiesFound = 0; AFK._chestFloor = 0;
 
   AFK.atk = 28 + Math.round((ch.atkBonus || 0) * 0.7) + (ch.level ? (ch.level - 1) * 2 : 0) + (atkBoosts * 5) + persistAtkBonus + _afkWepBonus;
   AFK.def = (ch.defBonus || 0) + _afkDefBonus;
@@ -251,32 +261,35 @@ function afkDoFight() {
   }
 
   // Pick enemy tier based on floor
-  var tier = AFK.floor <= 5 ? 't1' : AFK.floor <= 15 ? 't2' : AFK.floor <= 30 ? 't3' : 't4';
+  var d = afkDepth();
+  var tier = d <= 5 ? 't1' : d <= 15 ? 't2' : d <= 30 ? 't3' : 't4';
   var pool = (ENEMIES[tier] || ENEMIES['t2']).slice();
   if (!pool || pool.length === 0) pool = ENEMIES['t1'].slice();
   // Inject exclusive endless enemies at floor 20+ (30% chance at t3, 50% at t4)
-  if (AFK.floor >= 20 && AFK_EXCLUSIVE_ENEMIES[tier]) {
+  if (d >= 20 && AFK_EXCLUSIVE_ENEMIES[tier] && !AFK.beyond) {
     var excChance = tier === 't4' ? 0.50 : 0.30;
     if (Math.random() < excChance) {
       pool = AFK_EXCLUSIVE_ENEMIES[tier];
     }
   }
+  if (AFK.beyond) pool = afkBeyondFoes();
   var base = pool[Math.floor(Math.random() * pool.length)];
   // Void Titan scales with floor
   if (base.special === 'void-titan') {
-    base = { name:'The Void Titan', icon:'🌀', hp: 80 + AFK.floor * 2,
-      atk:[10 + Math.floor(AFK.floor * 0.3), 16 + Math.floor(AFK.floor * 0.4)],
+    base = { name:'The Void Titan', icon:'🌀', hp: 80 + d * 2,
+      atk:[10 + Math.floor(d * 0.3), 16 + Math.floor(d * 0.4)],
       special:'void-titan', desc:'Scales with your floor.' };
   }
 
   // Apply class passive — Assassin 20% one-shot
   if (AFK.classPassive === 'assassin' && Math.random() < 0.20) {
-    var pts = 5 + Math.floor(AFK.floor / 2);
+    var pts = 5 + Math.floor(d / 2);
     AFK.points += pts;
-    var xpGain = 20 + (AFK.floor * 3);
+    var xpGain = 20 + (d * 3);
     AFK.xp += xpGain;
     afkCheckLevelUp();
     AFK.floor++;
+    afkPlusChest();
     afkLog('🗡️ Assassin instinct — one-shot kill! +' + pts + ' pts. → Floor ' + AFK.floor, '#ff88ff');
     say('Assassin one-shot. Floor ' + AFK.floor + '.');
     updateAFKUI();
@@ -284,13 +297,18 @@ function afkDoFight() {
   }
 
   // Scale enemy with floor
-  var floorMult = 1 + (AFK.floor - 1) * 0.03; // reduced from 0.06 — was too punishing
+  var floorMult = (1 + (d - 1) * 0.03) * (AFK.beyond ? 1.5 : 1); // reduced from 0.06 — was too punishing; the Spire Beyond 1.5x
   var eHp  = Math.round(base.hp  * floorMult);
   var eAtk = [Math.round(base.atk[0] * floorMult), Math.round(base.atk[1] * floorMult)];
   var totalPlayerDmg = 0;
   var totalEnemyDmg  = 0;
   var rounds = 0;
   var maxRounds = 20; // safety cap
+  // 12.4.1 (js/48): a class skill every third fight, enchantments, stance.
+  var eMax = eHp, _stun = false, _fightState = { wind: false };
+  AFK._sunder = 0;
+  var _open = afkPlusSkill(base.name, eMax);
+  if (_open) { eHp -= _open; totalPlayerDmg += _open; AFK.totalDmgDealt += _open; }
 
   // Full combat loop — runs until enemy or player dies
   while (eHp > 0 && AFK.hp > 0 && rounds < maxRounds) {
@@ -310,21 +328,27 @@ function afkDoFight() {
     if (AFK.xpBoostFights && AFK.xpBoostFights > 0 && rounds === 1) {
       AFK._xpBoostThisFight = true;
     }
-    eHp -= playerDmg;
-    totalPlayerDmg += playerDmg;
-    AFK.totalDmgDealt += playerDmg;
+    var _h = afkPlusHit(playerDmg, base.name, eHp, eMax);
+    if (_h.dmg < 0) { eHp = Math.min(eMax, eHp - _h.dmg); playerDmg = 0; }
+    else { playerDmg = _h.dmg; eHp -= playerDmg; totalPlayerDmg += playerDmg; AFK.totalDmgDealt += playerDmg; }
+    if (_h.stun) _stun = true;
     if (eHp <= 0) break;
     // Enemy hits back
     var enemyDmg = Math.max(1, rnd(eAtk[0], eAtk[1]) - AFK.def);
+    if (_stun) { _stun = false; enemyDmg = 0; }
     if (AFK.classPassive === 'paladin') enemyDmg = Math.round(enemyDmg * 0.85);
     if (AFK.classPassive === 'deathknight') enemyDmg = Math.round(enemyDmg * 0.80);
     if (AFK.classPassive === 'monk' && Math.random() < 0.10) enemyDmg = 0;
     if (AFK.classPassive === 'bard' && Math.random() < 0.15) { enemyDmg = 0; afkLog('🎵 Bard charm — enemy attack skipped!', '#88ffaa'); }
     if (AFK.classPassive === 'warlock' && Math.random() < 0.25) { playerDmg = playerDmg * 2; afkLog('🧿 Warlock surge — double damage!', '#cc88ff'); }
     if (AFK.classPassive === 'wizard' && Math.random() < 0.20) { playerDmg = playerDmg * 2; afkLog('🧙 Arcane surge — spell doubles in power!', '#aaaaff'); }
+    var _hr = afkPlusHurt(enemyDmg);
+    enemyDmg = _hr.taken;
+    eHp -= _hr.thorns;
     AFK.hp = Math.max(0, AFK.hp - enemyDmg);
     AFK.totalDmgTaken += enemyDmg;
     totalEnemyDmg += enemyDmg;
+    afkPlusSecondWind(_fightState);
   }
 
   // Endless Knight — respawns once with 50% HP
@@ -337,15 +361,16 @@ function afkDoFight() {
   AFK._endlessKnightRespawned = false;
   if (eHp <= 0) {
     // Enemy defeated
-    var pts = 5 + Math.floor(AFK.floor / 2);
+    var pts = afkStancePoints(5 + Math.floor(d / 2));
     AFK.points += pts;
     AFK.enemiesDefeated++;
 
     // Roll for loot drop
     afkRollLoot();
+    afkPlusRuby(false);
 
     // XP gain — same rate as dungeons
-    var xpGain = 20 + (AFK.floor * 3);
+    var xpGain = 20 + (d * 3);
     if (AFK._xpBoostThisFight && AFK.xpBoostFights > 0) {
       xpGain = Math.round(xpGain * (AFK.xpBoostMult || 1.5));
       AFK.xpBoostFights--;
@@ -369,6 +394,7 @@ function afkDoFight() {
       afkLog('✝️ Cleric blessing — +' + clericHeal + ' HP.', '#ffffaa');
     }
     AFK.floor++;
+    afkPlusChest();
     var hpColor = AFK.hp > AFK.maxHp * 0.5 ? '#a0e0ff' : AFK.hp > AFK.maxHp * 0.25 ? '#ffaa44' : '#ff6666';
     // Necromancer passive — heal 5 HP per kill
     if (AFK.classPassive === 'necromancer') {
@@ -384,7 +410,7 @@ function afkDoFight() {
     updateAFKUI();
 
     // Auto-potion after winning if low
-    if (AFK.hp <= Math.round(AFK.maxHp * 0.30) && AFK.potions > 0) {
+    if (AFK.hp <= Math.round(AFK.maxHp * afkStance().potionAt) && AFK.potions > 0) {
       var heal = Math.round(AFK.maxHp * (AFK.classPassive === 'alchemist' ? 0.60 : 0.45));
       AFK.hp = Math.min(AFK.maxHp, AFK.hp + heal);
       AFK.potions--;
@@ -647,12 +673,14 @@ function afkUsePotion() {
 
 // ── UI UPDATE ──
 function updateAFKUI() {
+  try { afkRenderStance(); } catch (e) {}
   var floorEl = document.getElementById('afk-floor-display');
   if (floorEl) {
     floorEl.textContent = AFK.floor;
     floorEl.setAttribute('aria-label', 'Floor ' + AFK.floor);
   }
-  if (AFK.running) _gameStatusNotify('Endless Descent', 'Floor ' + AFK.floor + ' — ' + AFK.points.toLocaleString() + ' points');
+  var _ml = document.getElementById('afk-mode-label'); if (_ml) _ml.textContent = AFK.beyond ? 'THE SPIRE BEYOND' : 'ENDLESS DESCENT';
+  if (AFK.running) _gameStatusNotify(AFK.beyond ? 'The Spire Beyond' : 'Endless Descent', 'Floor ' + AFK.floor + ' — ' + AFK.points.toLocaleString() + ' points');
   var hpPct = Math.max(0, Math.round((AFK.hp / AFK.maxHp) * 100));
   var hpBar = document.getElementById('afk-hp-bar');
   if (hpBar) {
@@ -712,12 +740,12 @@ var AFK_LOOT_ITEMS = [
 function afkRollLoot() {
   if (!AFK.running) return;
   // 15% base chance to find an item, +5% every 25 floors
-  var baseChance = 0.15 + (Math.floor(AFK.floor / 25) * 0.05);
+  var baseChance = 0.15 + (Math.floor(afkDepth() / 25) * 0.05);
   if (Math.random() > baseChance) return;
 
   // Filter by floor requirement and weighted by rarity
   var available = AFK_LOOT_ITEMS.filter(function(item) {
-    return AFK.floor >= item.floor;
+    return afkDepth() >= item.floor;
   });
   if (available.length === 0) return;
 
@@ -772,7 +800,7 @@ function isAFKChallengeCompleted() {
 }
 
 function afkCheckDailyChallenge() {
-  if (isAFKChallengeCompleted()) return;
+  if (isAFKChallengeCompleted() || AFK.beyond) return; // Endless's daily challenge, not the Beyond's
   var challenge = getTodayAFKChallenge();
   var met = false;
   if (challenge.type === 'floor'  && AFK.floor  >= challenge.target) met = true;
@@ -827,14 +855,15 @@ var AFK_BOSSES = [
 
 function afkDoBossFight() {
   // Pick boss based on depth
-  var bossIdx = Math.min(Math.floor(AFK.floor / 100), AFK_BOSSES.length - 1);
-  var boss = AFK_BOSSES[bossIdx];
+  var bd = afkDepth();
+  var bossIdx = Math.min(Math.floor(bd / 100), AFK_BOSSES.length - 1);
+  var boss = AFK.beyond ? afkBeyondBoss(bd) : AFK_BOSSES[bossIdx];
 
   // Boss scaling: balanced so floor 25 boss is beatable with base stats
-  var floorBonus = Math.floor(AFK.floor / 25) * 8; // +8 HP per 25 floors
+  var floorBonus = Math.floor(bd / 25) * 8; // +8 HP per 25 floors
   var bHp  = Math.round((80 + floorBonus) * boss.hpMult); // base 80 HP
   // Soft sqrt curve attack scaling
-  var bAtkBase = 12 + Math.floor(Math.sqrt(AFK.floor) * 1.8);
+  var bAtkBase = 12 + Math.floor(Math.sqrt(bd) * 1.8);
   var bAtk = [Math.round(bAtkBase * boss.atkMult * 0.85), Math.round(bAtkBase * boss.atkMult)];
 
   afkLog('⚡ BOSS FLOOR ' + AFK.floor + ' — ' + boss.icon + ' ' + boss.name, boss.color);
@@ -845,35 +874,45 @@ function afkDoBossFight() {
   var totalEnemyDmg  = 0;
   var rounds = 0;
   var maxRounds = 40;
-  var hp = AFK.hp;
+  var bMax = bHp, _bStun = false, _bState = { wind: false };
+  AFK._sunder = 0;
+  var _bOpen = afkPlusSkill(boss.name, bMax);
+  if (_bOpen) { bHp -= _bOpen; totalPlayerDmg += _bOpen; }
 
-  while (bHp > 0 && hp > 0 && rounds < maxRounds) {
+  while (bHp > 0 && AFK.hp > 0 && rounds < maxRounds) {
     rounds++;
     var pDmg = Math.max(1, rnd(AFK.atk - 2, AFK.atk + 8));
     // Warrior passive — +10% damage on boss
     if (AFK.classPassive === 'warrior') pDmg = Math.round(pDmg * 1.10);
-    bHp -= pDmg;
-    totalPlayerDmg += pDmg;
+    var _bh = afkPlusHit(pDmg, boss.name, bHp, bMax);
+    if (_bh.dmg < 0) bHp = Math.min(bMax, bHp - _bh.dmg); else { pDmg = _bh.dmg; bHp -= pDmg; totalPlayerDmg += pDmg; }
+    if (_bh.stun) _bStun = true;
     if (bHp <= 0) break;
     var eDmg = Math.max(1, rnd(bAtk[0], bAtk[1]) - AFK.def);
+    if (_bStun) { _bStun = false; eDmg = 0; }
     // Lucky Charm — 15% chance to dodge boss attack
     if (AFK.luckyCharm && Math.random() < 0.15) {
       eDmg = 0;
       afkLog('🍀 Lucky Charm — boss attack dodged!', '#44ff88');
     }
-    hp = Math.max(0, hp - eDmg);
+    var _bhr = afkPlusHurt(eDmg);
+    eDmg = _bhr.taken;
+    bHp -= _bhr.thorns;
+    AFK.hp = Math.max(0, AFK.hp - eDmg);
     totalEnemyDmg += eDmg;
+    afkPlusSecondWind(_bState);
   }
-
-  AFK.hp = hp;
+  var hp = AFK.hp;
 
   if (bHp <= 0) {
-    var bonusPts = boss.pts + Math.floor(AFK.floor / 5);
+    var bonusPts = afkStancePoints(boss.pts + Math.floor(bd / 5));
     AFK.points += bonusPts;
-    var xpGain = 150 + (AFK.floor * 5);
+    var xpGain = 150 + (bd * 5);
     AFK.xp += xpGain;
     afkCheckLevelUp();
+    afkPlusRuby(true);
     AFK.floor++;
+    afkPlusChest();
     // Full heal on boss kill
     AFK.hp = AFK.maxHp;
     // BloodKnight — extra heal on boss kill

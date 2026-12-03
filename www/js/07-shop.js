@@ -57,6 +57,13 @@ function openShop() {
     setTimeout(function() { enterRoom(); }, 600);
     return;
   }
+  // 12.4.1 Impossible: no merchant on the stairs of floors 4 to 6.
+  if (DS.diff === 'Impossible' && DS.floor >= 4 && DS.floor <= 6) {
+    say('Impossible: no merchant on floors 4 to 6. Continuing your descent.');
+    addLog('💀 Impossible: the stairs are empty.');
+    setTimeout(function() { enterRoom(); }, 600);
+    return;
+  }
   showDungeonTip('first-shop');
   // Use dungeon-specific shop stock
   var baseStock = DS.dungeon === 'The Ashbound Wastes' ? ASH_SHOP_STOCK
@@ -368,7 +375,7 @@ function getShopDiscount() {
   if (DS && DS.activeSpirit && DS.activeSpirit.isMarketSprite) disc += 0.20;
   // Blacksmith stored discount (from Time Eater reward, reward codes, etc.)
   try {
-    var bsRaw = DDStore ? DDStore.getItem('dd_blacksmith_discount') : null;
+    var bsRaw = DDStore ? blacksmithDiscountRaw() : null;
     if (bsRaw) {
       var bsData = JSON.parse(bsRaw);
       if (bsData && bsData.pct && (!bsData.expires || Date.now() < bsData.expires)) {

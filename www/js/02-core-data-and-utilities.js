@@ -1661,8 +1661,13 @@ function addToGlobalInventory(item) {
   // Weapons and armor are unique by name — same rule searchRoom() already
   // applies when loot is found directly, now applied consistently here too.
   if (item.type === 'weapon' || item.type === 'armor') {
-    var alreadyHasNamed = inv.some(function(i){ return i.type === item.type && i.name === item.name; });
-    if (alreadyHasNamed) return;
+    // 12.4.1: the newer copy takes the old one's place unless it's a lower
+    // level (a level 50 weapon used to lose to an old level 21 copy).
+    var namedAt = inv.findIndex(function(i){ return i.type === item.type && i.name === item.name; });
+    if (namedAt !== -1) {
+      if (gearReplaces(item, inv[namedAt])) { inv[namedAt] = item; saveGlobalInventory(inv); }
+      return;
+    }
   }
   inv.push(item);
   saveGlobalInventory(inv);
@@ -1672,6 +1677,41 @@ function addToGlobalInventory(item) {
 // dedup bug above — collapses repeated weapon/armor/singleton-type entries down
 // to one each, keeping every other item (potions, materials, etc.) untouched.
 // Safe to call on any inventory array; a clean array passes through unchanged.
+// 12.4.2 apology: an upgraded weapon could come back at an old copy's level
+// (fixed in addToGlobalInventory / saveProgress). 50% off Blacksmith upgrades
+// and weapons for 4 days, from the first time the game opens with the fix.
+// Kept apart from dd_blacksmith_discount so a lasting birthday discount stays.
+function grantSorryDiscount() {
+  try {
+    if (DDStore.getItem('dd_sorry_discount')) return;
+    DDStore.setItem('dd_sorry_discount', JSON.stringify({pct:0.5, expires:Date.now() + 4*86400000, source:'Apology'}));
+  } catch(e) {}
+}
+// The stored Blacksmith discount as saved JSON, or the apology sale's while it
+// runs and is bigger.
+function blacksmithDiscountRaw() {
+  var raw = DDStore.getItem('dd_blacksmith_discount');
+  try {
+    var sorry = JSON.parse(DDStore.getItem('dd_sorry_discount') || 'null');
+    if (sorry && sorry.expires > Date.now()) {
+      var cur = 0;
+      if (raw) {
+        var d = JSON.parse(raw);
+        if (typeof d === 'number') cur = d;
+        else if (d && (!d.expires || d.expires > Date.now())) cur = d.pct || 0;
+      }
+      if (sorry.pct > cur) return JSON.stringify(sorry);
+    }
+  } catch(e) {}
+  return raw;
+}
+
+// Whether a weapon/armor should replace a saved one with the same name: yes
+// unless it's a lower level (the newer copy has the latest upgrades).
+function gearReplaces(newItem, oldItem) {
+  return ((newItem && newItem.level) || 1) >= ((oldItem && oldItem.level) || 1);
+}
+
 function dedupeInventoryArray(arr) {
   if (!arr || !arr.length) return arr || [];
   var singletonTypes = ['music-player', 'enchanter', 'soul-trap', 'skill-orb'];
@@ -1686,8 +1726,12 @@ function dedupeInventoryArray(arr) {
       seenSingleton[item.type] = true;
     } else if (item.type === 'weapon' || item.type === 'armor') {
       var key = item.type + '::' + item.name;
-      if (seenNamed[key]) continue;
-      seenNamed[key] = true;
+      if (seenNamed[key] !== undefined) {
+        // 12.4.1: keep the best copy, not just the first one.
+        if (gearReplaces(item, out[seenNamed[key]])) out[seenNamed[key]] = item;
+        continue;
+      }
+      seenNamed[key] = out.length;
     }
     out.push(item);
   }

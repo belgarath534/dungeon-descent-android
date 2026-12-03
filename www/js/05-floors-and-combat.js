@@ -971,6 +971,7 @@ function startGunCooldown(seconds) {
     updateSiegeGunButton();
     updateRaidGunButton();
     try { updateSpireGunButton(); } catch(e) {}
+    try { updateVRGunButton(); } catch(e) {}
     if (_gunState.cooldownSeconds <= 0) {
       clearInterval(_gunState.cooldownTimer);
       _gunState.onCooldown = false;
@@ -982,6 +983,7 @@ function startGunCooldown(seconds) {
       updateSiegeGunButton();
       updateRaidGunButton();
       try { updateSpireGunButton(); } catch(e) {}
+      try { updateVRGunButton(); } catch(e) {}
     }
   }, 1000);
 }
@@ -1853,7 +1855,7 @@ function doFight(action) {
     // Apply enemy mechanic flags — drain, lifesteal, double strike etc
     rawDmg = applyEnemyMechanicsOnTurn(e, rawDmg);
     // Difficulty multiplier — hard modes hit harder
-    var diffMult = DS.diff === 'Impossible' ? 1.6 : DS.diff === 'Nightmare' ? 1.75 : DS.diff === 'Forsaken' ? 1.5 : DS.diff === 'Condemned' ? 1.25 : DS.diff === 'Ironblood' ? 1.1 : 1.0;
+    var diffMult = DS.diff === 'Impossible' ? 2.2 : DS.diff === 'Nightmare' ? 1.75 : DS.diff === 'Forsaken' ? 1.5 : DS.diff === 'Condemned' ? 1.25 : DS.diff === 'Ironblood' ? 1.1 : 1.0;
     rawDmg = Math.round(rawDmg * diffMult);
     // Undead resistance
     var undeadNames = ['Hollow Shade','Brittle Skeleton','Wailing Wraith','Armored Skeleton','Bone Colossus','Death Knight','Soul Harvester','Malachar the Undying'];
@@ -2510,7 +2512,9 @@ function handleDeath() {
   setTimeout(companionOnDeath, 1000);
   // Check one-time class survival abilities BEFORE hardcore deletion.
   // These are intentional "cheat death once" mechanics that should work in hardcore.
-  if (DS._undying && !DS._undyingUsed) {
+  // 12.4.1 Impossible: no revives of any kind (as in the apps).
+  var _impossible = DS.diff === 'Impossible';
+  if (!_impossible && DS._undying && !DS._undyingUsed) {
     DS._undyingUsed = true;
     DS.hp = 1;
     updatePlayerBar();
@@ -2520,7 +2524,7 @@ function handleDeath() {
     return;
   }
   // Undying weapon rarity effect — survive a killing blow at 1 HP, once per floor
-  if (DS.equippedWeapon && DS.equippedWeapon.rarityEffect === 'undying' && !DS._weaponUndyingUsedFloor) {
+  if (!_impossible && DS.equippedWeapon && DS.equippedWeapon.rarityEffect === 'undying' && !DS._weaponUndyingUsedFloor) {
     DS._weaponUndyingUsedFloor = true;
     DS.hp = 1;
     updatePlayerBar();
@@ -2530,7 +2534,7 @@ function handleDeath() {
     return;
   }
   // Sanctuary armor rarity effect — survive a killing blow at 1 HP, once per floor
-  if (DS.equippedArmor && DS.equippedArmor.rarityEffect === 'sanctuary' && !DS._armorSanctuaryUsedFloor) {
+  if (!_impossible && DS.equippedArmor && DS.equippedArmor.rarityEffect === 'sanctuary' && !DS._armorSanctuaryUsedFloor) {
     DS._armorSanctuaryUsedFloor = true;
     DS.hp = 1;
     updatePlayerBar();
@@ -2540,7 +2544,7 @@ function handleDeath() {
     return;
   }
   // Crown Fragment relic — 10% chance to ignore death once per run (it always worked)
-  if (DS._crownShieldActive && !DS._crownShieldUsed && Math.random() < 0.10) {
+  if (!_impossible && DS._crownShieldActive && !DS._crownShieldUsed && Math.random() < 0.10) {
     DS._crownShieldUsed = true;
     DS._crownShieldActive = false;
     DS.hp = Math.round(DS.maxHp * 0.20);
@@ -2551,7 +2555,7 @@ function handleDeath() {
     return;
   }
   // Phoenix Feather — purchased/found consumable, auto-revives once if carried
-  if (DS.inventory) {
+  if (!_impossible && DS.inventory) {
     var pfIdx = -1;
     for (var pfi = 0; pfi < DS.inventory.length; pfi++) {
       if (DS.inventory[pfi].type === 'phoenix-feather') { pfIdx = pfi; break; }
@@ -2597,7 +2601,8 @@ function handleDeath() {
   // (Skill Orbs were made here on every lost life, wiping your Home upgrades
   // each time; they are made when the run ends in death, below)
   // Resurrection — Paladin skill
-  if (DS.lives <= 0 && DS.resurrection) {
+  if (_impossible) DS.lives = 0;
+  if (!_impossible && DS.lives <= 0 && DS.resurrection) {
     DS.resurrection = false;
     DS.lives = 1;
     DS.hp = Math.round(DS.maxHp * 0.50);
@@ -2607,7 +2612,7 @@ function handleDeath() {
     say('Resurrection! Returned from death with 50% HP.'); updateTopBar(); return;
   }
   // DeathKnight — survive once at 1 HP
-  if (DS.lives <= 0 && DS.deathKnightRevive && ACCESS.classTraits) {
+  if (!_impossible && DS.lives <= 0 && DS.deathKnightRevive && ACCESS.classTraits) {
     DS.deathKnightRevive = false; DS.lives = 1; DS.hp = 1; DS.inCombat = false;
     showDgPanels(true, false, false);
     setEvent('good', 'Undying Resolve — death refused. You stand at 1 HP.');
@@ -2615,7 +2620,7 @@ function handleDeath() {
     updateTopBar(); return;
   }
   // Second Wind — survive killing blow with 1 HP once
-  if (DS.lives <= 0 && DS.secondWind) {
+  if (!_impossible && DS.lives <= 0 && DS.secondWind) {
     DS.secondWind = false;
     DS.lives = 1;
     DS.hp = 1;
@@ -2626,7 +2631,7 @@ function handleDeath() {
     updateTopBar(); return;
   }
   // Death's Bargain — final counterattack on death
-  if (DS.lives <= 0 && DS._deathsBargain && DS.enemy && DS.enemy.hp > 0) {
+  if (!_impossible && DS.lives <= 0 && DS._deathsBargain && DS.enemy && DS.enemy.hp > 0) {
     DS._deathsBargain = false;
     var finalDmg = Math.round((DS.atk ? DS.atk[1] : 20) * 2);
     DS.enemy.hp = Math.max(0, DS.enemy.hp - finalDmg);
@@ -2641,7 +2646,7 @@ function handleDeath() {
   }
   if (DS.lives <= 0) {
     // Boss retry — offer a second chance if killed by a boss
-    if (DS.enemy && DS.enemy.isBoss && !DS._bossRetryUsed) {
+    if (!_impossible && DS.enemy && DS.enemy.isBoss && !DS._bossRetryUsed) {
       setTimeout(function() { showBossRetry(); }, 800);
     } else {
       // A lost Gauntlet sends the character home
