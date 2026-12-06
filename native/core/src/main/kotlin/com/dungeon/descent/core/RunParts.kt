@@ -47,6 +47,8 @@ object Graves {
 
 /** HOME (Home.swift). Only the minion list so far. */
 object Home {
+    const val maxMinions = 8
+
     private val minionList = kotlinx.serialization.builtins.ListSerializer(Minion.serializer())
 
     fun minions(store: GameStore): List<Minion> =
@@ -186,13 +188,6 @@ object ShadowWorld {
 
     /** Void Cloth: defense equal to your Shadow Corruption. */
     fun armorDefense(run: Run) = if (run.equippedArmor?.name == "Void Cloth") run.shadowCorruption else 0
-}
-
-/** LEGACY MODE (Legacy.swift). */
-object Legacy {
-    const val maxLevel = 50
-
-    fun isLegacy(ch: PlayerCharacter) = ch.runMode == "legacy"
 }
 
 /** Rooms (Rooms.swift). */
