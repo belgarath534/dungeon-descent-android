@@ -1,5 +1,7 @@
 package com.dungeon.descent.core
 
+import kotlin.math.ceil
+
 /**
  * What a skill does (SkillSpec in Skills.swift). Skills the web version handles
  * use its numbers; the ones it never wired up follow their descriptions.
@@ -299,6 +301,257 @@ object Skills {
         c -= run.weather?.spDiscount ?: 0
         if (run.halfCostSkills) c /= 2
         return maxOf(0, c)
+    }
+
+    /**
+     * Uses an unlocked skill in combat, then gives the enemy its turn unless
+     * the skill is a free action or stuns it.
+     */
+    fun use(run: Run, effect: String, dice: Dice, options: Combat.Options = Combat.Options()): TurnResult {
+        val r = TurnResult()
+        if (!run.inCombat || run.enemy == null) {
+            r.acted = false; r.announcement = "Skills can only be used in combat."; return r
+        }
+        val skill = if (effect in run.unlockedSkills) skill(effect, run.cls) else null
+        if (skill == null) {
+            r.acted = false; r.announcement = "You don't know that skill."; return r
+        }
+        var spec = SkillTable.spec(run.cls, effect)
+        // Home skill upgrades: +10% a level above 1 for what the skill does besides damage too.
+        val upgrade = run.skillLevels[Home.skillKey(owner(effect, run.cls), skill.name)] ?: 1
+        if (upgrade > 1) {
+            val m = 1 + 0.10 * (upgrade - 1)
+            fun up(v: Int) = if (v > 0) ceil(v * m).toInt() else v
+            spec.heal = up(spec.heal); spec.sp = up(spec.sp); spec.shield = up(spec.shield)
+            spec.buffAtk = up(spec.buffAtk); spec.buffDef = up(spec.buffDef)
+            spec.fightAtk = up(spec.fightAtk); spec.fightDef = up(spec.fightDef)
+            spec.healMaxShare *= m
+        }
+        if (spec.oncePerRun && effect in run.usedOncePerRun) {
+            r.acted = false; r.announcement = "${skill.name} can only be used once per run."; return r
+        }
+        if (spec.isFree && run.inCombat && effect in (run.fight.freeThisTurn ?: emptyList())) {
+            r.acted = false; r.announcement = "${skill.name} was already used this turn. Attack or use another skill."; return r
+        }
+        if (HollowAbyssal.silenced(run)) {
+            r.acted = false; r.announcement = "Your skills are silenced!"; return r
+        }
+        if (spec.oncePerFight && effect in run.fight.permanentSkillsUsed) {
+            r.acted = false; r.announcement = "${skill.name} can only be used once per fight."; return r
+        }
+        val price = cost(skill, run)
+        if (run.sp < price) {
+            r.acted = false; r.announcement = "Not enough SP. You need $price SP but have ${run.sp}."; return r
+        }
+        // Battle Hymn: every skill sings +5 ATK into your next 3 attacks.
+        if (Subclasses.has(run, "battle-hymn")) run.battleHymnTurns = 3
+        run.sp -= price
+        if (run.freeSkills > 0) run.freeSkills -= 1
+        if (spec.oncePerRun) run.usedOncePerRun = run.usedOncePerRun + effect
+        if (effect !in run.skillsUsed) run.skillsUsed = run.skillsUsed + effect
+        run.defending = false
+        // The Sky Ruins: a fire skill burns roots; then the turn's poison and vines.
+        SkyRuins.skillUsed(run, skill.name, effect, r.log)
+        if (SkyRuins.turnStart(run, attacking = false, log = r.log)) {
+            if (run.isDead) { r.playerDied = true; run.inCombat = false; r.announcement = r.log.lastOrNull(); return r }
+            return Combat.finishTurn(run, r, skipEnemy = false, dice = dice, options = options)
+        }
+        Corruption.backfire(run, skill.name, dice)?.let { line ->
+            r.log.add(line)
+            return Combat.finishTurn(run, r, skipEnemy = false, dice = dice, options = options)
+        }
+
+        // Spell Echo repeats the last skill for free.
+        if (spec.special == "spell-echo") {
+            val last = run.lastSkill
+            if (last == null || last == effect) {
+                r.log.add("Spell Echo has nothing to repeat yet.")
+                return Combat.finishTurn(run, r, skipEnemy = true, dice = dice, options = options)
+            }
+            spec = SkillTable.spec(run.cls, last)
+            r.log.add("Spell Echo repeats ${skill(last, run.cls)?.name ?: "your last skill"}!")
+        } else {
+            run.lastSkill = effect
+        }
+
+        val base = Combat.attackRoll(run, dice)
+        val e = run.enemy!!.copy()
+        var dmg = 0
+        var skipEnemy = spec.isFree
+        if (spec.isFree && run.inCombat) run.fight.freeThisTurn = (run.fight.freeThisTurn ?: emptyList()) + effect
+        var msg = "${skill.icon} ${skill.name}!"
+
+        // Damage
+        if (spec.playerMiss > 0 && dice.chance(spec.playerMiss)) {
+            msg += " It misses!"
+        } else {
+            var mult = spec.dmg
+            if (spec.lowHp > 0) mult = if (run.hp.toDouble() <= run.maxHp * spec.lowHp) spec.lowHpDmg else spec.dmg
+            if (spec.execute > 0 && e.hp.toDouble() <= e.maxHp * spec.execute) mult = spec.executeDmg
+            if (spec.aboveHp > 0 && e.hp.toDouble() >= e.maxHp * spec.aboveHp) mult = spec.aboveHpDmg
+            if (mult > 0) dmg = if (spec.hits > 1) jsRound(base * mult) * spec.hits else jsRound(base * mult)
+            dmg += jsRound(e.maxHp * spec.pctEnemyMax)
+            dmg += jsRound(e.hp * spec.pctEnemyHp)
+            dmg += jsRound((e.maxHp - e.hp) * spec.pctEnemyMissing)
+            dmg += spec.flat
+            if (spec.killBelow > 0 && e.hp.toDouble() <= e.maxHp * spec.killBelow) {
+                dmg = maxOf(dmg, e.hp)
+                msg += " Instant kill!"
+            }
+            spec.special?.let { sp ->
+                val out = Special(msg, skipEnemy)
+                dmg += specialDamage(sp, run, base, e, dice, out)
+                msg = out.msg; skipEnemy = out.skip
+            }
+            if (spec.marksCrit) run.markedKill = true
+            if (spec.empowerCount > 0) {
+                run.fight.empower = spec.empower
+                run.fight.empowerCount = spec.empowerCount
+            }
+            dmg = Combat.scaleDamage(run, dmg, skill = true)
+            // Home skill upgrades: +10% damage per level above 1.
+            if (upgrade > 1 && dmg > 0) dmg = jsRound(dmg * (1 + 0.10 * (upgrade - 1)))
+            // 12.4: the skill's damage type, and the enemy's weakness to it.
+            val type = DamageTypes.of(skill)
+            dmg = DamageTypes.apply(dmg, type, e, run, skill.spCost, dice, r.log)
+            if (dmg > 0) {
+                val w = if (type == DamageType.physical) "" else " ${type.name}"
+                msg += if (spec.hits > 1) " ${spec.hits} hits for $dmg$w damage." else " $dmg$w damage."
+            }
+        }
+        run.enemy = e
+
+        // Your side
+        if (spec.selfDamage != 0) { run.hp = maxOf(1, run.hp - spec.selfDamage); msg += " Costs ${spec.selfDamage} HP." }
+        if (spec.selfDamageShare > 0 && dmg > 0) {
+            val back = jsRound(dmg * spec.selfDamageShare)
+            run.hp = maxOf(1, run.hp - back)
+            msg += " $back damage rebounds on you."
+        }
+        var healed = spec.heal + jsRound(dmg * spec.healShare) + jsRound(run.maxHp * spec.healMaxShare)
+        healed = minOf(healed, run.maxHp - run.hp)
+        if (healed > 0) { run.hp += healed; msg += " +$healed HP." }
+        if (spec.sp > 0 || spec.fillsSP) {
+            val before = run.sp
+            run.sp = if (spec.fillsSP) run.maxSp else minOf(run.maxSp, run.sp + spec.sp)
+            if (run.sp > before) msg += " +${run.sp - before} SP."
+        }
+        if (spec.drainsSP) { run.sp = 0; msg += " All SP consumed." }
+        // Bonuses that add up work once per fight; this covers Spell Echo repeating one.
+        val onceKey = run.lastSkill ?: effect
+        val alreadyGained = spec.oncePerFight && onceKey in run.fight.permanentSkillsUsed
+        if (alreadyGained) {
+            msg += " Its bonus was already gained this fight."
+        } else if (spec.oncePerFight) {
+            run.fight.permanentSkillsUsed = run.fight.permanentSkillsUsed + onceKey
+        }
+        if (spec.hasPermanentStats && !alreadyGained) {
+            run.atkBonus += spec.permAtk
+            run.defBonus += spec.permDef
+            run.maxHp = maxOf(1, run.maxHp + spec.permMaxHp)
+            run.hp = minOf(run.maxHp, if (spec.permMaxHp > 0) run.hp + spec.permMaxHp else run.hp)
+            run.maxSp += spec.permMaxSp
+            run.sp = minOf(run.maxSp, run.sp + maxOf(0, spec.permMaxSp))
+            msg += " Permanent: " + listOfNotNull(
+                if (spec.permAtk != 0) "${if (spec.permAtk > 0) "+" else ""}${spec.permAtk} attack" else null,
+                if (spec.permDef != 0) "+${spec.permDef} defense" else null,
+                if (spec.permMaxHp != 0) "${if (spec.permMaxHp > 0) "+" else ""}${spec.permMaxHp} max HP" else null,
+                if (spec.permMaxSp != 0) "+${spec.permMaxSp} max SP" else null,
+            ).joinToString(", ") + "."
+        }
+        if ((spec.fightAtk != 0 || spec.fightDef != 0) && !alreadyGained) {
+            run.fight.atk += spec.fightAtk
+            run.fight.def += spec.fightDef
+            msg += " " + listOfNotNull(if (spec.fightAtk != 0) "+${spec.fightAtk} attack" else null,
+                if (spec.fightDef != 0) "+${spec.fightDef} defense" else null).joinToString(" and ") + " this fight."
+        }
+        if (spec.buffTurns > 0) {
+            run.fight.buffAtk = spec.buffAtk
+            run.fight.buffDef = spec.buffDef
+            run.fight.buffTurns = spec.buffTurns
+            msg += " " + listOfNotNull(if (spec.buffAtk != 0) "+${spec.buffAtk} attack" else null,
+                if (spec.buffDef != 0) "+${spec.buffDef} defense" else null).joinToString(" and ") + " for ${spec.buffTurns} turns."
+        }
+        // Shields, dodges and free skills top up instead of stacking.
+        if (spec.shield > 0) { run.fight.shield = maxOf(run.fight.shield, spec.shield); msg += " Shield absorbs up to ${run.fight.shield} damage." }
+        if (spec.dodges > 0) { run.fight.dodges = maxOf(run.fight.dodges, spec.dodges); msg += if (spec.dodges == 1) " The next attack will miss you." else " The next ${spec.dodges} attacks will miss you." }
+        if (spec.enemyMiss > 0) { run.fight.enemyMiss = spec.enemyMiss; msg += " ${(spec.enemyMiss * 100).toInt()}% chance the enemy misses." }
+        if (spec.reduceTurns > 0) { run.fight.reduce = spec.reduce; run.fight.reduceTurns = spec.reduceTurns; msg += " Damage taken -${(spec.reduce * 100).toInt()}% for ${spec.reduceTurns} turns." }
+        if (spec.capTurns > 0) { run.fight.cap = spec.cap; run.fight.capTurns = spec.capTurns; msg += " No hit can do more than ${spec.cap} for ${spec.capTurns} turns." }
+        if (spec.unstoppable > 0) { run.fight.unstoppableTurns = spec.unstoppable; msg += " You cannot die for ${spec.unstoppable} turn${if (spec.unstoppable == 1) "" else "s"}." }
+        if (spec.grantsResurrection) { run.resurrection = true; msg += " You will rise once at 50% HP." }
+        if (spec.regenTurns > 0) { run.fight.regen = spec.regen; run.fight.regenTurns = spec.regenTurns; msg += " Regenerating ${spec.regen} HP per turn." }
+        if (spec.thorns > 0) { run.fight.thorns = spec.thorns; run.fight.thornsTurns = spec.thornsTurns; msg += " ${(spec.thorns * 100).toInt()}% of damage reflected." }
+        if (spec.retaliate > 0) { run.fight.retaliate = spec.retaliate; msg += " Attackers take ${spec.retaliate} damage." }
+        if (spec.crusade > 0) { run.fight.crusadeHeal = spec.crusade; run.fight.crusadeTurns = spec.crusadeTurns; msg += " Each hit heals ${spec.crusade} HP." }
+        if (spec.freeSkills > 0) { run.freeSkills = maxOf(run.freeSkills, spec.freeSkills); msg += " Next ${if (spec.freeSkills == 1) "skill costs" else "${spec.freeSkills} skills cost"} 0 SP." }
+        if (spec.grantsWarlord) { run.fight.warlord = true; msg += " Kills this fight restore 10 HP and 3 SP." }
+        if ((spec.skillBonus > 0 || spec.allBonus > 0 || spec.halfCost) && !alreadyGained) {
+            run.skillDamageBonus += spec.skillBonus
+            run.allDamageBonus += spec.allBonus
+            if (spec.halfCost) run.halfCostSkills = true
+            msg += " Empowered for the rest of the run."
+        }
+        if (spec.grantsDebuffImmunity) { run.debuffImmune = true; run.poisonTurns = 0; run.frozen = false; msg += " Immune to debuffs." }
+        if (spec.escapes) {
+            run.inCombat = false
+            run.enemy = null
+            r.fled = true
+            r.log.add("$msg You escape!")
+            r.announcement = r.log.last()
+            return r
+        }
+
+        // The enemy's side
+        run.enemy?.copy()?.let { en ->
+            if (spec.stun > 0 && dice.chance(spec.stunChance)) {
+                en.stunTurns = maxOf(en.stunTurns, spec.stun)
+                msg += if (spec.stun == 1) " ${en.name} is stunned!" else " ${en.name} loses ${spec.stun} turns!"
+            }
+            if (spec.dotTurns > 0 && dice.chance(spec.dotChance)) {
+                en.dotDamage = spec.dot
+                en.dotTurns = spec.dotTurns
+                msg += " ${spec.dot} damage per turn for ${spec.dotTurns} turns."
+            }
+            if (spec.weaken < 1 || spec.weakenFlat > 0) {
+                val lo = maxOf(1, jsRound(en.atk.first * spec.weaken) - spec.weakenFlat)
+                val hi = maxOf(1, jsRound(en.atk.last * spec.weaken) - spec.weakenFlat)
+                en.atk = lo..maxOf(lo, hi)
+                msg += " ${en.name}'s attack is weakened."
+            }
+            if (spec.shrinkEnemy > 0) {
+                en.maxHp = maxOf(1, en.maxHp - spec.shrinkEnemy)
+                en.hp = minOf(en.hp, en.maxHp)
+            }
+            run.enemy = en
+            if (spec.softenHits > 0) {
+                run.fight.soften = spec.soften
+                run.fight.softenHits = spec.softenHits
+                msg += " Its next ${if (spec.softenHits == 1) "hit is" else "${spec.softenHits} hits are"} weakened."
+            }
+            if (spec.vulnerableTurns > 0 && dice.chance(spec.vulnerableChance)) {
+                run.fight.vulnerable = spec.vulnerable
+                run.fight.vulnerableTurns = spec.vulnerableTurns
+                msg += " It takes ${(spec.vulnerable * 100).toInt()}% more damage" + (if (spec.vulnerableTurns >= 99) "." else " for ${spec.vulnerableTurns} turns.")
+            }
+            if (spec.confuseTurns > 0) { run.fight.confuse = spec.confuse; run.fight.confuseTurns = spec.confuseTurns; msg += " Its mind is clouded." }
+            if (spec.decayTurns > 0) { run.fight.decay = spec.decay; run.fight.decayTurns = spec.decayTurns; msg += " It weakens every turn." }
+            if (spec.reveals) {
+                msg += " ${en.name}: ${en.hp} of ${en.maxHp} HP, hits for ${en.currentAtk.first} to ${en.currentAtk.last}."
+            }
+        }
+
+        r.log.add(msg)
+        r.playerDamage = EnemyAbilities.onPlayerHit(run, dmg, basic = false, dice = dice, log = r.log)
+        r.playerDamage = ShadowWorld.onHit(run, r.playerDamage, basic = false, heavy = false, log = r.log)
+        Combat.dealDamage(run, r.playerDamage, r.log)
+        // A stun that lands this turn also stops this turn's counter-attack.
+        val en = run.enemy
+        if (en != null && en.stunTurns > 0 && !skipEnemy) {
+            run.enemy = en.copy(stunTurns = en.stunTurns - 1)
+            skipEnemy = true
+        }
+        return Combat.finishTurn(run, r, skipEnemy = skipEnemy, dice = dice, options = options)
     }
 
     /** What a special skill adds (specialDamage). [skip] is set when the enemy loses its turn. */

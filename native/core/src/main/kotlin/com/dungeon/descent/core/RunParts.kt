@@ -26,6 +26,9 @@ object Hunter {
 object Home {
     const val maxMinions = 8
 
+    /** The key a Home skill upgrade is saved under. */
+    fun skillKey(cls: String, name: String) = "${cls}_$name".replace(" ", "_")
+
     private val minionList = kotlinx.serialization.builtins.ListSerializer(Minion.serializer())
 
     fun minions(store: GameStore): List<Minion> =
