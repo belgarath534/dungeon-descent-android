@@ -124,3 +124,132 @@ class ClassTraitsTest {
         assertTrue(ClassTraits.voidSure(newRun("VoidWalker"), "extraction"))
     }
 }
+
+/** Ports the spell tests that cast in a fight (SpellTests in DungeonCoreTests.swift). */
+class SpellCastTest {
+    private fun fight(cls: String = "Wizard", spells: List<String> = emptyList(), hp: Int = 10_000): Run {
+        val r = Run(PlayerCharacter.create("Sp", cls, "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
+        r.spirit = null
+        r.learnedSpells = spells
+        Combat.begin(r, Enemy(name = "Dummy", icon = "🎯", hp = hp, maxHp = hp, atk = 10..10, gold = 1..1))
+        return r
+    }
+
+    @Test fun frostLanceFreezesAndCooldown() {
+        val r = fight(spells = listOf("frost-lance"))
+        val dice = SeededDice(2u)
+        val res = Spells.cast(r, "frost-lance", dice)
+        assertTrue(res.acted)
+        assertTrue(res.playerDamage > 0)
+        assertNull(res.enemyDamage, "casting is a free action")
+        assertEquals(3, r.spellCooldown)
+        assertFalse(Spells.cast(r, "frost-lance", dice).acted)
+        val hp = r.hp
+        Combat.takeTurn(r, PlayerAction.defend, dice)
+        assertEquals(hp, r.hp, "the frozen enemy skips its attack")
+        assertEquals(2, r.spellCooldown)
+    }
+
+    @Test fun echoStaffRepeatsSpells() {
+        val plain = fight(spells = listOf("frost-lance"))
+        val echo = fight(spells = listOf("frost-lance"))
+        echo.equippedWeapon = Item(name = "Echo Staff", icon = "🔮", type = "weapon", desc = "")
+        val a = Spells.cast(plain, "frost-lance", SeededDice(2u))
+        val b = Spells.cast(echo, "frost-lance", SeededDice(2u))
+        assertFalse(a.log.any { it.contains("Echo Staff") })
+        assertTrue(b.log.any { it.contains("Echo Staff") })
+        assertTrue(b.playerDamage > a.playerDamage)
+    }
+
+    @Test fun shieldsAndPacts() {
+        val dice = SeededDice(3u)
+        var r = fight(spells = listOf("blood-shield", "grave-pact", "phantom-step"))
+        Spells.cast(r, "blood-shield", dice)
+        val hp = r.hp
+        Combat.takeTurn(r, PlayerAction.defend, dice)
+        assertEquals(hp, r.hp)
+
+        r = fight(spells = listOf("grave-pact"))
+        r.enemy!!.atk = 500..500
+        Spells.cast(r, "grave-pact", dice)
+        assertEquals(1, r.hp)
+        val before = r.fight.gravePactHp
+        repeat(3) { Combat.takeTurn(r, PlayerAction.defend, dice) }
+        assertTrue(r.hp >= before, "HP comes back when the pact ends")
+
+        r = fight(spells = listOf("phantom-step"))
+        Spells.cast(r, "phantom-step", dice)
+        val full = r.hp
+        val t = Combat.takeTurn(r, PlayerAction.attack, dice)
+        assertEquals(0, t.playerDamage, "can't attack while intangible")
+        assertEquals(full, r.hp, "the hit passes through")
+    }
+
+    @Test fun timeLordAndShadowStepAndRefusals() {
+        val dice = SeededDice(4u)
+        var r = fight("TimeMage", spells = listOf("time-stop"))
+        r.subclass = "time-lord"
+        Spells.cast(r, "time-stop", dice)
+        assertEquals(3, r.enemy?.stunTurns)
+        assertTrue(r.hp > 0)
+
+        r = fight(spells = listOf("shadow-step"))
+        assertTrue(Spells.cast(r, "shadow-step", dice).fled)
+        assertFalse(r.inCombat)
+
+        r = fight(spells = listOf("the-last-word", "the-sacrifice"))
+        assertFalse(Spells.cast(r, "the-last-word", dice).acted)
+        assertEquals(0, r.spellCooldown, "a refused spell costs no cooldown")
+        assertTrue(Spells.cast(r, "the-sacrifice", dice).enemyDied)
+    }
+
+    @Test fun scrollsDropsAndSubclasses() {
+        val dice = SeededDice(5u)
+        val r = fight("Warrior")
+        r.inventory.add(Spells.scrollItem(Spells.entry("soulfire")!!))
+        val res = Spells.read(r, r.inventory.size - 1, dice)
+        assertTrue(res.acted)
+        assertFalse(r.inventory.any { it.type == "spell-scroll" })
+        assertEquals(0, r.spellCooldown, "scrolls don't start the cooldown")
+
+        r.subclass = "void-born"
+        assertNotNull(Spells.startingScrolls(r, dice))
+        assertEquals(3, r.inventory.count { it.type == "spell-scroll" })
+
+        val w = fight("Arcanist", spells = listOf("soulfire", "void-bolt"))
+        w.subclass = "spell-weaver"
+        Spells.cast(w, "soulfire", dice)
+        assertEquals(0, w.spellCooldown, "Spell Weaver casts twice before the cooldown")
+        Spells.cast(w, "void-bolt", dice)
+        assertEquals(3, w.spellCooldown)
+
+        var drops = 0
+        repeat(400) { if (Spells.drop(r, dice) != null) drops++ }
+        assertTrue(drops in 5..40, "$drops")
+    }
+
+    @Test fun frozenCantCast() {
+        val r = Run(PlayerCharacter.create("T", "Warrior", "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
+        Combat.begin(r, Enemy(name = "Ice Wraith", icon = "❄️", hp = 50, maxHp = 50, atk = 1..1, gold = 1..1))
+        r.frozen = true
+        r.learnedSpells = listOf("fireball")
+        assertFalse(Spells.cast(r, "fireball", SystemDice()).acted)
+    }
+
+    /** Every spell, cast many times: no crash, no HP out of bounds. */
+    @Test fun everySpellCastsSafely() {
+        val dice = SeededDice(31u)
+        for (s in Spells.scrolls) {
+            val id = s.spellId ?: continue
+            repeat(10) {
+                val r = fight(spells = listOf(id), hp = 300)
+                r.enemy!!.isBoss = true
+                Combat.takeTurn(r, PlayerAction.attack, dice)
+                val res = Spells.cast(r, id, dice)
+                assertTrue(r.hp >= 0 && r.hp <= r.maxHp, id)
+                r.enemy?.let { assertTrue(it.hp >= 0, id) }
+                if (res.acted) repeat(4) { if (r.inCombat) Combat.takeTurn(r, PlayerAction.attack, dice) }
+            }
+        }
+    }
+}

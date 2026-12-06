@@ -2,6 +2,7 @@ package com.dungeon.descent.core
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.floor
 
 /** A spell scroll (or the Spell Book) in the Arcane Shop (ARCANE_SHOP_ITEMS). */
 data class SpellEntry(
@@ -208,6 +209,442 @@ object Spells {
 
     fun isSpirit(e: Enemy) = e.flag("spiritOnly") ||
         listOf("Ghost", "Spirit", "Wraith", "Specter", "Spectre", "Phantom", "Shade", "Wisp", "Banshee").any { e.name.contains(it) }
+
+    // Casting
+
+    /** castSpell from the Spell Book: checks the cooldown, then casts. [nowSeconds] is seconds since 1970. */
+    fun cast(run: Run, id: String, dice: Dice, wallet: Wallet? = null,
+             nowSeconds: Double = System.currentTimeMillis() / 1000.0, options: Combat.Options = Combat.Options()): TurnResult {
+        val r = TurnResult()
+        if (!run.inCombat || run.enemy == null) { r.acted = false; r.announcement = "No enemy to target."; return r }
+        if (id !in run.learnedSpells) { r.acted = false; r.announcement = "You don't know that spell."; return r }
+        // 12.2: frozen means frozen: no spells either (attack to thaw).
+        if (run.frozen) {
+            r.acted = false
+            r.announcement = "You are frozen. You can't cast until you thaw. Attack or defend to pass the turn."
+            return r
+        }
+        if (run.spellCooldown > 0) {
+            r.acted = false; r.announcement = "Spells on cooldown. ${run.spellCooldown} turns remaining."; return r
+        }
+        val res = effect(run, id, dice, wallet, nowSeconds, options)
+        if (!res.acted) return res
+        // Spell Weaver casts two spells before the cooldown starts.
+        run.spellsThisCooldown += 1
+        if (!Subclasses.has(run, "spell-weaver") || run.spellsThisCooldown >= 2) {
+            run.spellCooldown = cooldownFor(id, run)
+            run.spellsThisCooldown = 0
+        }
+        return res
+    }
+
+    /** Reading a scroll from the bag: one cast, no cooldown. */
+    fun read(run: Run, index: Int, dice: Dice, wallet: Wallet? = null,
+             nowSeconds: Double = System.currentTimeMillis() / 1000.0, options: Combat.Options = Combat.Options()): TurnResult {
+        val r = TurnResult()
+        val id = run.inventory.getOrNull(index)?.extra?.get("spellId")?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        if (id == null) { r.acted = false; r.announcement = "That scroll is gone."; return r }
+        if (!run.inCombat || run.enemy == null) { r.acted = false; r.announcement = "Spell scrolls can only be read in combat."; return r }
+        val item = run.inventory[index]
+        val res = effect(run, id, dice, wallet, nowSeconds, options)
+        if (res.acted) { val i = run.inventory.indexOf(item); if (i >= 0) run.inventory.removeAt(i) }
+        return res
+    }
+
+    /**
+     * applySpellEffect. Most spells hit and move on; a few change the fight
+     * for some turns (the hooks below make those work).
+     */
+    internal fun effect(run: Run, id: String, dice: Dice, wallet: Wallet?, nowSeconds: Double, options: Combat.Options): TurnResult {
+        var r = TurnResult()
+        val e = run.enemy?.copy() ?: run { r.acted = false; return r }
+        val name = entry(id)?.name ?: id
+        val p = power(run, id, e)
+        val base = (run.atk.last + run.totalAtkBonus) * 1.6
+        fun dmg(m: Double) = maxOf(1, floor(base * m * p).toInt())
+        fun hit(d: Int) { e.hp = maxOf(0, e.hp - d); r.playerDamage += d }
+        val log = mutableListOf<String>()
+        var died = false
+        // Dark Arts: shadow spells lay a stacking curse, -5 enemy ATK each, up to 5.
+        fun darkCurse() {
+            if (!Subclasses.has(run, "dark-arts") || id !in shadow || run.fight.darkCurse >= 5) return
+            run.fight.darkCurse += 1
+            val lo = maxOf(1, e.atk.first - 5); val hi = maxOf(1, e.atk.last - 5)
+            e.atk = lo..maxOf(lo, hi)
+            log += "🖤 Dark Arts curse — ${e.name}'s attack falls by 5. (${run.fight.darkCurse} of 5)"
+        }
+        fun refuse(msg: String): TurnResult { r.acted = false; r.announcement = msg; return r }
+
+        when (id) {
+            "soulfire" -> { val d = dmg(1.6); hit(d); log += "🔥 Soulfire! $d damage ignoring defense!" }
+            "void-bolt" -> {
+                val d = dmg(1.5); hit(d)
+                if (dice.chance(0.25)) {
+                    e.stunTurns = maxOf(e.stunTurns, 1)
+                    log += "💜 Void Bolt! $d damage. Enemy stunned!"
+                } else log += "💜 Void Bolt! $d damage."
+            }
+            "frost-lance" -> {
+                val d = dmg(1.3); hit(d)
+                // Stormcaller: ice freezes a turn longer.
+                val turns = if (Subclasses.has(run, "stormcaller")) 2 else 1
+                e.stunTurns = maxOf(e.stunTurns, turns)
+                log += "❄️ Frost Lance! $d damage. Enemy frozen — it skips its next ${if (turns == 1) "attack" else "2 attacks"}!"
+            }
+            "blood-shield" -> { run.fight.dodges += 1; log += "🛡️ Blood Shield! The next hit will be absorbed completely." }
+            "agony" -> {
+                if (dice.chance(0.55)) {
+                    val burn = if (Subclasses.has(run, "firelord")) 24 else 15
+                    e.dotDamage = burn
+                    e.dotTurns = 3
+                    log += "🔥 Agony! Enemy burns for $burn damage per turn for 3 turns!"
+                } else {
+                    run.fight.playerBurn = 25
+                    run.fight.playerBurnTurns = 3
+                    log += "🔥 Agony backfired! YOU burn for 25 damage per turn for 3 turns!"
+                }
+            }
+            "fireball" -> {
+                if (dice.chance(0.70)) {
+                    val d = dmg(1.8); hit(d); log += "🔥 Fireball! $d fire damage!"
+                } else {
+                    run.fight.fireballReturn = dmg(1.8)
+                    log += "🔥 Fireball missed! It's coming back — DEFEND on your next turn to halve it!"
+                }
+            }
+            "mirror-soul" -> {
+                val last = run.fight.recentHits.lastOrNull()
+                if (last != null && last > 0) { hit(last); log += "🪞 Mirror Soul! Reflected $last damage back!" }
+                else log += "🪞 Mirror Soul fizzled — no hit to reflect."
+            }
+            "soul-bound" -> {
+                if (dice.chance(0.50)) {
+                    val undead = e.name in Bestiary.undeadNames
+                    run.fight.controlled = if (run.cls == "DeathKnight" && undead) 99 else dice.roll(1..2)
+                    val c = run.fight.controlled
+                    log += "🔗 Soul Bound! ${e.name} is under your control for ${if (c == 99) "the rest of the fight" else "$c turn${if (c == 1) "" else "s"}"} — it strikes itself."
+                } else log += "🔗 Soul Bound failed! The soul resisted."
+            }
+            "grave-pact" -> {
+                run.fight.gravePactHp = run.hp
+                run.fight.gravePact = 3
+                run.hp = 1
+                log += "⚰️ Grave Pact! HP dropped to 1. Unkillable for 3 turns, double damage. Your HP returns when it ends."
+            }
+            "blood-price" -> {
+                val sacrifice = minOf(run.hp - 1, floor(run.maxHp * 0.3).toInt())
+                if (sacrifice <= 0) return refuse("You have no HP to spare for Blood Price.")
+                run.hp = maxOf(1, run.hp - sacrifice)
+                val d = jsRound(sacrifice * 3 * p); hit(d)
+                log += "🩸 Blood Price! Spent $sacrifice HP for $d damage!"
+            }
+            "time-stop" -> {
+                if (Subclasses.has(run, "time-lord") || dice.chance(0.50)) {
+                    e.stunTurns = maxOf(e.stunTurns, 3)
+                    log += "⌛ Time Stop! Time freezes — 3 free turns, the enemy cannot respond!"
+                } else {
+                    run.hp = 0
+                    log += "⌛ Time Stop failed. Time rejected you. Instant defeat."
+                    died = true
+                }
+            }
+            "redeemed-souls" -> {
+                val roll = dice.roll(0..999) / 1000.0
+                if (roll < 0.50) {
+                    val stolen = e.hp
+                    run.hp = minOf(run.maxHp, run.hp + stolen)
+                    r.playerDamage = e.hp
+                    e.hp = 0
+                    log += "☀️ Redeemed Souls! Stole $stolen HP from the enemy!"
+                } else if (roll < 0.80) {
+                    e.hp = minOf(e.maxHp, e.hp + run.hp)
+                    run.hp = 1
+                    log += "☀️ Redeemed Souls backfired! The enemy stole your HP!"
+                } else {
+                    val m = floor(minOf(run.hp, e.hp) * 0.5).toInt()
+                    run.hp = maxOf(0, run.hp - m)
+                    hit(m)
+                    log += "☀️ Redeemed Souls — mutual drain! Both lost $m HP!"
+                    died = run.hp <= 0
+                }
+            }
+            "final-boss" -> {
+                if (!e.isBoss) return refuse("The Final Boss can only be cast on bosses.")
+                val pct = e.hp.toDouble() / maxOf(1, e.maxHp)
+                val chance = if (pct > 0.5) 0.10 else if (pct > 0.25) 0.35 else if (pct > 0.10) 0.60 else 0.85
+                if (dice.chance(chance)) {
+                    val d = dmg(3.5); hit(d)
+                    log += "👑 THE FINAL BOSS! $d unstoppable damage!"
+                } else {
+                    // Every buff you had is stripped.
+                    val k = run.fight
+                    run.fight = FightEffects(damageTaken = k.damageTaken, recentHits = k.recentHits,
+                        paradoxUsed = k.paradoxUsed, firstHitDone = k.firstHitDone)
+                    run.tempAtk = 0; run.tempAtkTurns = 0; run.tempDef = 0; run.tempDefTurns = 0
+                    log += "👑 The Final Boss laughed. All your buffs are stripped. Fight with raw power alone."
+                }
+            }
+            "void-collapse" -> {
+                val d = dmg(3.5); hit(d)
+                val back = if (ClassTraits.voidSure(run, id)) 0 else floor(d * 0.20).toInt()
+                run.hp = maxOf(1, run.hp - back)
+                log += if (back > 0) "🌑 Void Collapse! $d damage! You take $back back." else "🌑 Void Collapse! $d damage!"
+            }
+            "soul-drain" -> { run.fight.soulDrain = 2; log += "💀 Soul Drain! You steal life from the enemy for 2 turns." }
+            "shadow-step" -> {
+                darkCurse()
+                r.fled = true
+                run.inCombat = false
+                run.enemy = null
+                run.foes = emptyList()
+                r.log = (log + "🌑 Shadow Step! You vanish from combat.").toMutableList()
+                r.announcement = "Shadow Step! You vanished from combat."
+                return r
+            }
+            "time-echo" -> {
+                if (run.fight.lastAttack > 0) {
+                    val d = run.fight.lastAttack; hit(d)
+                    log += "⏰ Time Echo! Your last attack repeats for $d damage!"
+                } else log += "⏰ Time Echo fizzled — no attack to echo yet."
+            }
+            "chain-curse" -> {
+                run.fight.thorns = maxOf(run.fight.thorns, 0.5)
+                run.fight.thornsTurns = maxOf(run.fight.thornsTurns, 3)
+                log += "⛓️ Chain Curse! Every enemy hit reflects 50% back for 3 turns."
+            }
+            "dungeon-echo" -> {
+                if (dice.chance(0.50)) {
+                    run.fight.vulnerable = maxOf(run.fight.vulnerable, 0.30)
+                    run.fight.vulnerableTurns = maxOf(run.fight.vulnerableTurns, 3)
+                    log += "🏰 Dungeon Echo! The dungeon answers — ${e.name}'s guard cracks. It takes 30% more damage for 3 turns."
+                } else {
+                    run.hp = maxOf(0, run.hp - 60)
+                    log += "🌪️ The dungeon went rogue! A tornado deals 60 damage to you!"
+                    died = run.hp <= 0
+                }
+            }
+            "the-tornado" -> {
+                val d = jsRound(80 * p); hit(d)
+                run.hp = maxOf(0, run.hp - 40)
+                log += "🌪️ The Tornado! $d to the enemy, 40 to you!"
+                died = run.hp <= 0
+            }
+            "time-fracture" -> {
+                run.fight.dodges += 1
+                var line = "⏰ Time Fracture! The next enemy attack will be dodged."
+                if (Subclasses.has(run, "time-lord") || dice.chance(0.40)) {
+                    run.fight.soften = minOf(run.fight.soften, 0.7)
+                    run.fight.softenHits = maxOf(run.fight.softenHits, 2)
+                    line += " Time slows around ${e.name} — its next hits are weaker."
+                }
+                log += line
+            }
+            "the-hunger" -> { run.hungerKills = 3; log += "🖤 The Hunger! Heal 15 HP per kill for 3 kills. Then it feeds on you." }
+            "void-anchor" -> {
+                e.stunTurns = maxOf(e.stunTurns, 2)
+                run.fight.noItems = 2
+                log += "⚓ Void Anchor! ${e.name} cannot attack for 2 turns. You can't use items for 2 turns."
+            }
+            "phantom-step" -> { run.fight.phantom = 2; log += "👻 Phantom Step! The next 2 hits pass through you. You can't attack while intangible." }
+            "curse-of-ruin" -> {
+                val lo = maxOf(1, jsRound(e.atk.first * 0.6)); val hi = maxOf(1, jsRound(e.atk.last * 0.6))
+                e.atk = lo..maxOf(lo, hi)
+                val sp = minOf(run.sp, 10)
+                run.sp -= sp
+                log += "💔 Curse of Ruin! ${e.name}'s attack is cut 40% for the fight." + (if (sp > 0) " It drains $sp SP." else "")
+            }
+            "the-last-word" -> {
+                if (run.hp > floor(run.maxHp * 0.20).toInt()) return refuse("The Last Word only works below 20% HP.")
+                val d = jsRound((run.maxHp - run.hp) * p); hit(d)
+                log += "🗡️ The Last Word! $d damage from your missing HP!"
+            }
+            "nightmare-weave" -> {
+                if (dice.chance(0.50)) {
+                    e.stunTurns = maxOf(e.stunTurns, 1)
+                    log += "😱 Nightmare Weave! ${e.name} is frozen in terror for a turn."
+                } else {
+                    run.frozen = true
+                    log += "😱 Nightmare reflected! You are frozen — you lose your next turn."
+                }
+            }
+            "blood-oath" -> { run.fight.bloodOath = 3; log += "🩸 Blood Oath! Your next 3 attacks can't miss and deal 150%. Each one costs 20 HP." }
+            "soul-fracture" -> { val d = dmg(2.5); hit(d); log += "💥 Soul Fracture! $d damage." }
+            "dungeon-wrath" -> {
+                val d = jsRound(run.floor * 10 * p); hit(d)
+                log += "🏰 Dungeon's Wrath! Floor ${run.floor} × 10 — $d damage!"
+            }
+            "soul-leash" -> {
+                run.fight.soulLeash = true
+                log += "🔗 Soul Leash! Your soul is tethered to ${e.name}. When it dies you heal half its max HP."
+            }
+            "the-reckoning" -> {
+                if (run.fight.damageTaken > 0) {
+                    val d = jsRound(run.fight.damageTaken * p); hit(d)
+                    log += "⚖️ The Reckoning! $d damage returned!"
+                } else log += "⚖️ The Reckoning fizzled — it hasn't hurt you yet."
+            }
+            "curse-echoes" -> { run.fight.curseEchoes = 3; log += "👁️ Curse of Echoes! For 3 turns, every attack ${e.name} makes hurts it too." }
+            "the-sacrifice" -> {
+                if (e.isBoss) return refuse("The Sacrifice cannot kill bosses.")
+                val cost = floor(run.hp * 0.40).toInt()
+                run.hp = maxOf(1, run.hp - cost)
+                r.playerDamage = e.hp
+                e.hp = 0
+                log += "💔 The Sacrifice! ${e.name} is slain. You paid $cost HP."
+            }
+            "shadow-blast" -> {
+                val chance = if (run.cls == "ShadowMage" || run.cls == "VoidWalker") 0.65 else if (run.cls == "DeathKnight") 0.50 else 0.35
+                if (dice.chance(chance)) {
+                    val d = dmg(3.0); hit(d)
+                    log += "👤 Shadow Blast! You control the spirit — $d massive damage!"
+                } else {
+                    run.hp = 0
+                    log += "👤 Shadow Blast failed! The spirit turns on you. Instant defeat."
+                    died = true
+                }
+            }
+            "void-mirror" -> { run.fight.voidMirror = 2; log += "🖤 Void Mirror! For 2 turns, the enemy's blows heal you instead of hurting you." }
+            "abyss-stares" -> {
+                if (dice.chance(0.40)) {
+                    val lo = maxOf(1, e.atk.first / 2); val hi = maxOf(1, e.atk.last / 2)
+                    e.atk = lo..maxOf(lo, hi)
+                    log += "👁️ The Abyss stares back at ${e.name}! Its attack is halved forever."
+                } else {
+                    run.abyssCursed = true
+                    log += "👁️ The Abyss stares back at YOU. Your attack is halved for the rest of this run."
+                }
+            }
+            "phantom-army" -> {
+                var total = 0
+                repeat(3) { if (dice.chance(0.70)) total += jsRound(15 * p) }
+                hit(total)
+                log += "👻 Phantom Army! $total total ghost damage!"
+            }
+            "last-laugh" -> {
+                if (e.hp.toDouble() / maxOf(1, e.maxHp) <= 0.10) {
+                    r.playerDamage = e.hp
+                    e.hp = 0
+                    log += "😈 The Last Laugh! ${e.name} is instantly defeated!"
+                } else {
+                    e.hp = maxOf(e.hp, e.maxHp / 2)
+                    log += "😈 The Last Laugh failed — ${e.name} heals to half HP!"
+                }
+            }
+            "shattered-reality" -> {
+                run.fight.soften = minOf(run.fight.soften, 0.25)
+                run.fight.softenHits = maxOf(run.fight.softenHits, 1)
+                run.fight.vulnerable = maxOf(run.fight.vulnerable, 0.5)
+                run.fight.vulnerableTurns = maxOf(run.fight.vulnerableTurns, 2)
+                log += "🔮 Shattered Reality! ${e.name}'s strength becomes weakness — its next hit is feeble and it takes 50% more damage."
+            }
+            "the-forgotten" -> { run.fight.forgotten = 2; log += "🌫️ The Forgotten. ${e.name} forgets you for 2 turns. Attacking breaks it." }
+            "the-unwritten" -> when (dice.roll(0..4)) {
+                0 -> { run.hp = minOf(run.maxHp, run.hp + 40); log += "❓ The Unwritten: healed 40 HP!" }
+                1 -> { val d = dmg(2.5); hit(d); log += "❓ The Unwritten: $d damage!" }
+                2 -> { run.fight.atk += 8; log += "❓ The Unwritten: +8 ATK for this fight!" }
+                3 -> { e.stunTurns = maxOf(e.stunTurns, 2); log += "❓ The Unwritten: ${e.name} is stunned for 2 turns!" }
+                else -> { run.gold += 100; wallet?.addGold(100); log += "❓ The Unwritten: 100 gold!" }
+            }
+            "lose-reality" -> {
+                run.fight.loseRealityUntil = nowSeconds + 300
+                log += "🌀 Lose Reality! You have 5 minutes to defeat ${e.name} or you cease to exist."
+            }
+            "soul-echo" -> {
+                val chance = if (isMagic(run.cls)) 0.55 else 0.30
+                val roll = dice.roll(0..999) / 1000.0
+                if (roll < chance * 0.33) {
+                    run.fight.dodges += 1
+                    log += "👁️ Soul Echo — a perfect prediction! The next hit is blocked."
+                } else if (roll < chance) {
+                    run.fight.reduce = maxOf(run.fight.reduce, 0.60)
+                    run.fight.reduceTurns = maxOf(run.fight.reduceTurns, 1)
+                    log += "👁️ Soul Echo — partial. The next hit is reduced by 60%."
+                } else log += "👁️ Soul Echo failed. The future is unclear."
+            }
+            "void-echo" -> {
+                run.fight.atk += floor(run.atk.last * 0.5).toInt()
+                if (dice.chance(0.50)) {
+                    log += "🌑 Void Echo! +50% ATK for this fight!"
+                } else {
+                    val lo = jsRound(e.atk.first * 1.25); val hi = jsRound(e.atk.last * 1.25)
+                    e.atk = lo..maxOf(lo, hi)
+                    log += "🌑 Void Echo! +50% ATK — but ${e.name} grows 25% stronger too!"
+                }
+            }
+            "extraction" -> {
+                if (ClassTraits.voidSure(run, id) || dice.chance(0.20)) {
+                    run.fight.controlled = maxOf(run.fight.controlled, 1)
+                    log += "⚗️ Extraction! You control ${e.name}'s next attack — it strikes itself."
+                } else {
+                    run.voidCurse = true
+                    log += "⚗️ Extraction failed! Void Curse — your attacks are weakened until the next floor."
+                }
+            }
+            "earthshake" -> {
+                val d = dmg(1.6); hit(d)
+                val roll = dice.roll(0..999) / 1000.0
+                if (run.cls == "Shaman" || Subclasses.has(run, "earthbound") || roll < 0.40) {
+                    e.stunTurns = maxOf(e.stunTurns, 1)
+                    log += "🌍 Earthshake! $d damage. The ground trembles — ${e.name} is stunned!"
+                } else if (roll < 0.65) {
+                    run.fight.def += 5
+                    log += "🌍 Earthshake! $d damage. Stone rises to protect you — +5 DEF!"
+                } else if (roll < 0.80) {
+                    log += "🌍 Earthshake! $d damage. The earth cracks beneath ${e.name}."
+                } else {
+                    val back = floor(d * 0.3).toInt()
+                    run.hp = maxOf(1, run.hp - back)
+                    log += "🌍 Earthshake backfired! $d to the enemy but $back to you from the shockwave!"
+                }
+            }
+            "legend-of-echoes" -> {
+                if (dice.chance(0.55)) {
+                    run.legendShield = true
+                    log += "🌀 Legend of Echoes! You faced your Echo and won. You take 30% less damage for the rest of this run!"
+                } else {
+                    run.hp = 0
+                    log += "🌀 Legend of Echoes! Your Echo was stronger. You have been consumed."
+                    died = true
+                }
+            }
+            else -> return refuse("$name has no effect.")
+        }
+        darkCurse()
+        // The Infernal Brand: fire spells hit 25% harder.
+        if (id in fire && r.playerDamage > 0 && !e.isDead && BossRelics.fireAmp(run) > 0) {
+            val extra = maxOf(1, jsRound(r.playerDamage * BossRelics.fireAmp(run)))
+            hit(extra)
+            log += "🔱 The Infernal Brand flares — $extra more fire damage!"
+        }
+        // The Echo Staff (Shadow World loot): every damaging spell echoes for half.
+        if (run.equippedWeapon?.name == "Echo Staff" && r.playerDamage > 0 && !e.isDead) {
+            val echo = maxOf(1, r.playerDamage / 2)
+            hit(echo)
+            log += "🔮 The Echo Staff repeats the spell — $echo more damage!"
+        }
+        if (id in fire && e.isDead && Subclasses.has(run, "firelord")) {
+            run.burningGround = true
+            log += "🔥 The ground burns where ${e.name} fell."
+        }
+        run.enemy = e
+        // Stormcaller: damaging spells chain 40% into the rest of an ambush.
+        if (Subclasses.has(run, "stormcaller") && r.playerDamage > 0 && run.foes.isNotEmpty()) {
+            val chain = maxOf(1, jsRound(r.playerDamage * 0.4))
+            run.foes = run.foes.map { it.copy(hp = maxOf(1, it.hp - chain)) }
+            log += "⚡ The spell chains through the others for $chain each!"
+        }
+        r.log = (listOf("✨ You cast $name!") + log).toMutableList()
+        if (died || run.hp <= 0) {
+            r.playerDied = true
+            run.inCombat = false
+            r.announcement = log.joinToString(" ")
+            return r
+        }
+        // A free action: the enemy only acts if the fight goes on elsewhere.
+        r = Combat.finishTurn(run, r, skipEnemy = true, dice = dice, options = options)
+        if (r.announcement == null || r.announcement == r.log.lastOrNull()) r.announcement = log.joinToString(" ")
+        return r
+    }
 
     // Hooks in the fight
 
