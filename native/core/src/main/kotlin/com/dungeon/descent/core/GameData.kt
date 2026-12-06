@@ -1,5 +1,8 @@
 package com.dungeon.descent.core
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 // Character-creation tables (GameData.swift). Names are the exact strings the
 // web and iPhone versions save, so saves load on every platform.
 
@@ -8,16 +11,17 @@ data class Option(val id: String, val desc: String)
 
 data class ClassInfo(val id: String, val tagline: String, val maxHp: Int, val atk: IntRange, val def: Int)
 
+@Serializable
 enum class Difficulty(val id: String) {
-    WANDERER("Wanderer"),
-    IRONBLOOD("Ironblood"),
-    CONDEMNED("Condemned"),
-    FORSAKEN("Forsaken"),
-    NIGHTMARE("Nightmare"),
-    INSANE("Insane"),
+    @SerialName("Wanderer") WANDERER("Wanderer"),
+    @SerialName("Ironblood") IRONBLOOD("Ironblood"),
+    @SerialName("Condemned") CONDEMNED("Condemned"),
+    @SerialName("Forsaken") FORSAKEN("Forsaken"),
+    @SerialName("Nightmare") NIGHTMARE("Nightmare"),
+    @SerialName("Insane") INSANE("Insane"),
     /** 12.3: one life, no revives, everything stronger, double gold and XP. */
-    IMPOSSIBLE("Impossible"),
-    ENDLESS("Endless");
+    @SerialName("Impossible") IMPOSSIBLE("Impossible"),
+    @SerialName("Endless") ENDLESS("Endless");
 
     val lives: Int get() = when (this) { WANDERER -> 3; ENDLESS -> 2; else -> 1 }
 

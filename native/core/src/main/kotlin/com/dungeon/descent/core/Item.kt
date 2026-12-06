@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonObject
  * An item, in the same JSON shape the web and iPhone versions save (Item.swift).
  * Unknown fields are kept in [extra].
  */
+@kotlinx.serialization.Serializable(with = ItemSerializer::class)
 data class Item(
     var id: String? = null,
     var name: String,

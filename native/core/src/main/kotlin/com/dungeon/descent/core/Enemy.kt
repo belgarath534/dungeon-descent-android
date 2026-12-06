@@ -1,5 +1,6 @@
 package com.dungeon.descent.core
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -43,13 +44,14 @@ data class EnemyTemplate(
 }
 
 /** An enemy in a fight (Enemy.swift). Copy it with copy() for a snapshot. */
+@Serializable
 data class Enemy(
     var name: String,
     var icon: String,
     var hp: Int,
     var maxHp: Int,
-    var atk: IntRange,
-    var gold: IntRange,
+    @Serializable(with = IntRangeSerializer::class) var atk: IntRange,
+    @Serializable(with = IntRangeSerializer::class) var gold: IntRange,
     var isBoss: Boolean = false,
     var phase1Hp: Int = 0,
     var phase2Hp: Int = 0,
