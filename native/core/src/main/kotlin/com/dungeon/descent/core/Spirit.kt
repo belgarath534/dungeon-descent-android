@@ -66,6 +66,102 @@ object Spirits {
     /** The seven spirits every character can pick from the start. */
     val starterIds = setOf("ember-fox", "bone-hound", "frost-sprite", "shadow-crow", "stone-turtle", "thunder-moth", "market-sprite")
 
+    // Combat hooks
+
+    /** applySpiritOnCombatStart */
+    internal fun combatStart(run: Run, log: MutableList<String>) {
+        val sp = awake(run) ?: return
+        val e = run.enemy ?: return
+        if (sp.customAbility != null) { CustomSpirits.combatStart(run, e, log); return }
+        fun weaken(m: Double) {
+            val lo = jsRound(e.atk.first * m); val hi = jsRound(e.atk.last * m)
+            e.atk = lo..maxOf(lo, hi)
+        }
+        fun burn(turns: Int) { e.dotDamage = maxOf(e.dotDamage, 8); e.dotTurns = maxOf(e.dotTurns, turns) }
+        when (sp.id) {
+            "frost-sprite" -> {
+                run.fight.soften = minOf(run.fight.soften, 0.90)
+                run.fight.softenHits = maxOf(run.fight.softenHits, 3)
+                log.add("Frost Sprite chills the air — enemy attack reduced for 3 turns.")
+            }
+            "stone-turtle" -> { run.fight.shield = maxOf(run.fight.shield, 15); log.add("Stone Turtle raises its shell — absorbs up to 15 damage!") }
+            "inferno-hawk" -> { burn(2); log.add("Inferno Hawk ignites the enemy — burning for 2 turns!") }
+            "crystal-serpent" -> { burn(4); log.add("Crystal Serpent injects frost venom — 4 turn poison!") }
+            "ash-titan-spirit" -> { burn(3); log.add("Titan Ember ignites the enemy — burning!") }
+            "glacial-wolf" -> { run.fight.def += 4; log.add("Glacial Wolf surrounds you in ice armor. +4 defense!") }
+            "frost-sovereign-spirit" -> { run.fight.def += 5; log.add("Frost Crown hardens your defenses. +5 defense!") }
+            "shadow-stalker" -> { weaken(0.80); log.add("Shadow Stalker webs the enemy — attack reduced 20%!") }
+            "birthday-spirit" -> if (run.founderFloor != run.floor) {
+                val dmg = maxOf(1, jsRound(e.maxHp * 0.10))
+                e.hp = maxOf(1, e.hp - dmg)
+                run.founderFloor = run.floor
+                log.add("🎂 The Founder remembers the first day — $dmg damage to ${e.name}!")
+            }
+            "grave-hound" -> { weaken(0.85); log.add("Grave Hound growls — enemy attack reduced 15%!") }
+            "medusa-spirit" -> { run.fight.medusaGuard = true; log.add("🐍 Medusa: Serpent Guard active.") }
+        }
+    }
+
+    /** applySpiritOnAttack: after your attack, if the enemy is still up. */
+    internal fun attack(run: Run, base: Int, dice: Dice, log: MutableList<String>) {
+        val e = run.enemy ?: return
+        val woke = awake(run)
+        if (woke?.customAbility != null && !e.isDead) { CustomSpirits.attack(run, e, base, dice, log); return }
+        val sp = current(run) ?: return
+        if (sp.strike <= 0 || e.isDead) return
+        if (run.level < sp.minLevel) { log.add("${sp.name} dormant — reach level ${sp.minLevel} to awaken."); return }
+        var share = sp.strike
+        if (sp.id == "bone-hound" && e.name in Bestiary.undeadNames) share += 0.10
+        val dmg = jsRound(base * share) * (if (run.spiritBoost) 2 else 1)
+        when (sp.id) {
+            "thunder-moth" -> if (dice.chance(0.20)) { e.stunTurns = maxOf(e.stunTurns, 1); log.add("Thunder Moth shocks the enemy — stunned!") }
+            "glacial-wolf" -> if (dice.chance(0.25)) { e.stunTurns = maxOf(e.stunTurns, 1); log.add("Glacial Wolf freezes the enemy!") }
+            "void-wraith" -> { run.hp = minOf(run.maxHp, run.hp + 8); log.add("Void Wraith drains 8 HP!") }
+            "archivist-spirit" -> e.atk = maxOf(1, e.atk.first - 1)..maxOf(1, e.atk.last - 1)
+        }
+        if (dmg > 0) {
+            e.hp = maxOf(0, e.hp - dmg)
+            log.add("${sp.icon} ${sp.name} strikes for $dmg!")
+        }
+    }
+
+    /** Medusa's Serpent Guard and the Void Moth's wings, against a hit. */
+    internal fun guards(run: Run, dice: Dice, log: MutableList<String>): Boolean {
+        // Medusa walking with you this run (the Medusa arc) guards like her spirit.
+        if (Medusa.walksWithYou(run) && run.fight.medusaGuard) {
+            run.fight.medusaGuard = false
+            log.add("🐍 Medusa intercepts the attack! Serpent Guard blocks the hit.")
+            return true
+        }
+        val sp = awake(run) ?: return false
+        if (CustomSpirits.blocks(run, dice, log)) return true
+        if (sp.id == "medusa-spirit" && run.fight.medusaGuard) {
+            run.fight.medusaGuard = false
+            log.add("🐍 Medusa's Serpent Guard absorbs the attack!")
+            return true
+        }
+        if (sp.id == "void-moth" && dice.chance(0.15)) {
+            log.add("🦋 Void Wings — the Void Moth negates the hit!")
+            return true
+        }
+        return false
+    }
+
+    /** applySpiritOnKill. Returns gold the spirit found (for the wallet). */
+    fun kill(run: Run, dice: Dice, log: MutableList<String>): Int {
+        val sp = awake(run) ?: return 0
+        CustomSpirits.kill(run, log)
+        when (sp.id) {
+            "shadow-crow" -> { run.gold += 3; log.add("Shadow Crow steals 3 gold!"); return 3 }
+            "the-lantern" -> { run.gold += 5; log.add("The Lantern glows — +5 gold!"); return 5 }
+            "bone-hound-prime" -> { run.sp = minOf(run.maxSp, run.sp + 5); log.add("Bone Hound Prime drains 5 SP!") }
+            "ash-phoenix" -> { run.hp = minOf(run.maxHp, run.hp + 12); log.add("Ash Phoenix blazes — +12 HP!") }
+            "death-knight-spirit" -> { run.hp = minOf(run.maxHp, run.hp + 5); log.add("Knight Shade channels the fallen — +5 HP!") }
+            "easter-bunny" -> if (dice.chance(0.20)) { run.hp = minOf(run.maxHp, run.hp + 10); log.add("Easter Bunny found an egg! Restored 10 HP.") }
+        }
+        return 0
+    }
+
     /** Market Sprite: shop prices 20% lower. */
     fun shopPrice(price: Int, run: Run) = if (run.spirit == "market-sprite") maxOf(1, jsRound(price * 0.80)) else price
 

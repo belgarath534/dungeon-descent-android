@@ -45,7 +45,8 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Community enemies and dungeons, forged spirits (Soul Fragments and their fight hooks), the Weapon Forge,
    the saved items and gear between runs (GlobalInventory), small drops,
    Alchemy (brewing, tactical potions, their fight hooks) and the Elixir Vendor,
-   the Sky Ruins (poison, the garden, Queen Verdana, plants and wind).
+   the Sky Ruins (poison, the garden, Queen Verdana, plants and wind), and the
+   spirits' fight hooks.
    Also done: weapon growth, boss power, the DDDI boss, secret codes,
    prestige stars, Legacy Mode, the Time Descender, run modifiers, Insane
    Mode's sanity, the Gauntlet, Daily Dungeon and Weekly Ladder, the Daily
