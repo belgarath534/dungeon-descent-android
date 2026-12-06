@@ -214,15 +214,3 @@ object DailyDescent {
 }
 
 
-/** The Coin Shop (CoinShop.swift). Only the night check so far. */
-object CoinShop {
-    /** isNightTime: 8 PM to 8 AM. */
-    fun isNight(hour: Int) = hour >= 20 || hour < 8
-    fun isNightNow() = Festival.isNight() || isNight(java.time.LocalTime.now().hour)
-}
-
-/** Festivals (Festival.swift). Only the night check so far; the active event comes with Events. */
-object Festival {
-    /** The Longest Night: night all day. */
-    fun isNight(event: String? = null) = event == "longestnight"
-}
