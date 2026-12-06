@@ -62,8 +62,8 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    prestige stars, Legacy Mode, the Time Descender, run modifiers, Insane
    Mode's sanity, the Gauntlet, Daily Dungeon and Weekly Ladder, the Daily
    Challenge, the Shapeshifter's Mask and the Mountainbreaker (fight parts).
-   Left for later in these: Prestige.prestige and DailyChallenge.complete
-   (Spire coins), TimeDescender.victory (gainXP). Mountainbreaker forging is done.
+   Prestige rebirth, Daily Challenge completion, the Time Descender's victory,
+   the corrupted boss prize, the Coin Shop's Endless upgrades, Mountainbreaker forging.
 4. Next: Combat and what it calls, then dungeon rooms, events, shops,
    the rest of leveling.
 5. Then the modes: Endless, the Spire, raids, guilds, co-op, and the rest.

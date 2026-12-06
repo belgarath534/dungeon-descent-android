@@ -79,6 +79,20 @@ object DailyChallenge {
         return "⚡ Daily Challenge: ${dc.name}. ${dc.desc} Clear the dungeon for 1 Mystery Coin."
     }
 
+    /** A dungeon cleared while registered: 1 Mystery Coin, once a day. Returns the challenge it completed. */
+    fun complete(run: Run, store: GameStore, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Day? {
+        if (run.dailyChallenge == null || !isRegistered(store, now, zone) || isCompleted(store, now, zone)) return null
+        val key = DailyDescent.key(now, zone)
+        val dc = today(now, zone)
+        put("dd_dc", JsonObject(mapOf("completedDate" to JsonPrimitive(key))), store)
+        Spire.addCoins(1, store)
+        val list = history(store).map {
+            JsonObject(mapOf("date" to JsonPrimitive(it.date), "name" to JsonPrimitive(it.name), "completed" to JsonPrimitive(it.completed)))
+        } + JsonObject(mapOf("date" to JsonPrimitive(key), "name" to JsonPrimitive(dc.name), "completed" to JsonPrimitive(true)))
+        put("dd_dc_history", JsonArray(list.takeLast(30)), store)
+        return dc
+    }
+
     fun on(run: Run, effect: String) = run.dailyChallenge == effect
 
     /** Iron Day: enemies have 50% more HP. */

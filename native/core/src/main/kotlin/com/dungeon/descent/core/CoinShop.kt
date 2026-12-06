@@ -68,6 +68,14 @@ object CoinShop {
     /** 12.4.2: the shop's sections. */
     fun isEndless(u: Upgrade) = u.id.startsWith("cu-endless-")
 
+    /** The Mystery Coin Shop's Endless upgrades on an Endless Descent run. */
+    fun applyEndless(store: GameStore, run: AFKRun) {
+        val o = owned(store)
+        if ("cu-endless-vigor" in o) { run.maxHp += 150; run.hp = run.maxHp }
+        if ("cu-endless-edge" in o) run.atk += 10
+        if ("cu-endless-scholar" in o) run.pointsMult = (run.pointsMult ?: 1.0) * 1.15
+    }
+
     internal fun readObject(store: GameStore, key: String): Map<String, JsonElement> =
         store.getItem(key)?.let { runCatching { GameJson.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: emptyMap()
 

@@ -3,8 +3,7 @@ package com.dungeon.descent.core
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * THE TIME DESCENDER (TimeDescender.swift): a rare two-phase fight. victory()
- * comes with Progression.gainXP.
+ * THE TIME DESCENDER (TimeDescender.swift): a rare two-phase fight.
  */
 object TimeDescender {
     fun encounter(run: Run, dice: Dice): Enemy? {
@@ -51,5 +50,21 @@ object TimeDescender {
         e.hp = maxOf(0, e.hp - d)
         run.enemy = e
         return "You strike the clock for $d. Clock HP: ${e.hp} of ${e.maxHp}."
+    }
+
+    /** timeDescenderVictory: 80–140 gold and 120 XP; the first win ever (dd_time_descender) leaves Chrono Armor. */
+    fun victory(run: Run, store: GameStore, dice: Dice): Pair<Int, Boolean> {
+        val gold = dice.roll(80..140)
+        run.gold += gold
+        run.enemy = null
+        run.inCombat = false
+        Progression.gainXP(run, 120)
+        val first = !(store.getItem("dd_time_descender") ?: "").contains("\"defeated\":true")
+        if (first) {
+            store.setItem("dd_time_descender", "{\"defeated\":true}")
+            run.inventory.add(Item(name = "Chrono Armor", icon = "⏳", type = "chronoarmor",
+                desc = "Legendary. Negates the Time Descender clock cycle in all future encounters."))
+        }
+        return gold to first
     }
 }

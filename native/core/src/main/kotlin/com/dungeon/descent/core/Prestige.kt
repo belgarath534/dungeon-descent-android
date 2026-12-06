@@ -30,6 +30,28 @@ object Prestige {
 
     private fun pct(x: Double, s: Int) = (x * s * 100).roundToInt()
 
+    data class Result(val stars: Int, val gold: Int, val coins: Int, val spoken: String)
+
+    /** Back to level 1 (level, XP, skills and the Legacy tier) for a star. */
+    fun prestige(ch: PlayerCharacter, wallet: Wallet, store: GameStore): Result? {
+        if (blocker(ch) != null) return null
+        val s = stars(ch) + 1
+        ch.extra["prestige"] = numJson(s.toDouble())
+        ch.persistLevel = 1
+        ch.extra["persistXp"] = numJson(0.0)
+        ch.extra["persistSkills"] = kotlinx.serialization.json.JsonArray(emptyList())
+        // 12.1: a run in progress or a Continue Journey level brought the old level straight back.
+        for (k in listOf("skillRepicks", "classLevels", "lpSpent", "midRunSave", "carryLevel", "carryXp")) ch.extra.remove(k)
+        ch.floor = 0
+        if (ch.dungeonTier != null) ch.dungeonTier = 1
+        val gold = 1000 * s
+        wallet.addGold(gold)
+        Spire.addCoins(1, store)
+        return Result(s, gold, 1,
+            "${ch.name} is reborn with $s star${if (s == 1) "" else "s"}. Back to level 1, now with ${pct(hpPerStar, s)}% more health, " +
+                "${pct(atkPerStar, s)}% more attack and ${pct(goldPerStar, s)}% more gold in every run. You earn $gold gold and a Mystery Coin.")
+    }
+
     /** initDungeon: the stars' bonuses for this run. */
     fun start(r: Run, ch: PlayerCharacter): List<String> {
         val s = stars(ch)

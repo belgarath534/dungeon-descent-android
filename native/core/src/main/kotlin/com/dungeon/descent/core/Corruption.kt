@@ -86,4 +86,13 @@ object Corruption {
     fun goldMult(run: Run) = if ((run.corruption ?: 0) >= 100) 2 else 1
 
     // bossPrize comes with Inventory.equipment.
+
+    /** 100%: the boss leaves a legendary weapon or armor. */
+    fun bossPrize(run: Run, dice: Dice): Item? {
+        if ((run.corruption ?: 0) < 100) return null
+        val legendary = Rarity.tiers.firstOrNull { it.id == "legendary" } ?: return null
+        val item = Inventory.equipment(maxOf(1, 1 + run.floor / 3), legendary, dice)
+        run.inventory.add(item)
+        return item
+    }
 }
