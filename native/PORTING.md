@@ -42,6 +42,7 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Seasonal events and the v11.8 festivals (calendar, bonuses, shops,
    exclusive enemies, Grito, Eagle's Cry, the Muertos ghost, Chaos Day),
    the Mystery Coin Shop with Mastery, titles, the Gambler, the True Ending.
+   Community enemies and dungeons, forged spirits (Soul Fragments and their fight hooks).
    Also done: weapon growth, boss power, the DDDI boss, secret codes,
    prestige stars, Legacy Mode, the Time Descender, run modifiers, Insane
    Mode's sanity, the Gauntlet, Daily Dungeon and Weekly Ladder, the Daily

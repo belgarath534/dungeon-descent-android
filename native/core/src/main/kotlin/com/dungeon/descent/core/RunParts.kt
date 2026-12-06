@@ -131,25 +131,6 @@ object EchoChamber {
     }
 }
 
-/** 12.1 COMMUNITY DUNGEONS (CommunityDungeons.swift). */
-object CommunityDungeons {
-    @Serializable
-    data class Dungeon(
-        val id: String, var name: String, var desc: String, var creator: String,
-        /** The game dungeon it's built on. */
-        var base: String,
-        var enemies: List<String>,
-        var boss: String? = null,
-        var rule: String? = null,
-        var music: String? = null,
-        var likes: Int = 0, var plays: Int = 0, var clears: Int = 0,
-        var createdAt: Double = 0.0, var approved: Boolean = true,
-    ) {
-        fun plural(n: Int, w: String) = "$n $w${if (n == 1) "" else "s"}"
-        val summary get() = "$name, by $creator. Built on $base. ${plural(plays, "play")}, ${plural(clears, "clear")}, ${plural(likes, "like")}."
-    }
-}
-
 /** THE SKY RUINS (SkyRuins.swift). */
 object SkyRuins {
     const val name = "The Sky Ruins"

@@ -86,7 +86,3 @@ object Spirits {
     }
 }
 
-/** Forged spirits (CustomSpirits.swift). Only the loaded list so far; the forge comes with Home. */
-object CustomSpirits {
-    var loaded: List<Spirit> = emptyList()
-}
