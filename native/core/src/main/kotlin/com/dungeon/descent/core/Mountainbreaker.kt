@@ -16,6 +16,9 @@ object Mountainbreaker {
     const val killsPerPoint = 25
     const val recoveredLevel = 21
 
+    /** A Heartstone Shard, as the Mine digs one up. */
+    val shard get() = Mine.shard
+
     val weapon: Item
         get() = Item(id = id, name = "Mountainbreaker", icon = "🔨", type = "weapon",
             desc = "A warhammer forged from the heart of the mountain. Every third hit is a Quake: double damage, and the enemy loses its next turn. It remembers every kill: +1 damage for every 25, up to +10.",

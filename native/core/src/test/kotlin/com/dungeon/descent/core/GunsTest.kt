@@ -7,7 +7,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Ports GunTests, NewGunTests and FrozenGunTests (the Mine shot waits for the Mine). */
+/** Ports GunTests, NewGunTests and FrozenGunTests (the Mine shot is in MineTest). */
 class GunsTest {
     private fun fight(foes: Int = 0): Run {
         val r = Run(PlayerCharacter.create("G", "Warrior", "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
