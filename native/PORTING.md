@@ -38,7 +38,7 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    traits, boss relics, corruption, the Character menu, level points.
    Spells: the Arcane Shop, learning, types, and the fight hooks.
    Waiting on Combat: `Skills.use`, and casting (`Spells.cast`, `read`,
-   `effect`). Waiting on Inventory: `Corruption.bossPrize`.
+   `effect`). `Corruption.bossPrize` can come now.
    Seasonal events and the v11.8 festivals (calendar, bonuses, shops,
    exclusive enemies, Grito, Eagle's Cry, the Muertos ghost, Chaos Day),
    the Mystery Coin Shop with Mastery, titles, the Gambler, the True Ending.
@@ -51,7 +51,9 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    bosses, and Endless Descent's own foes. The Wishing Well and the Music Room.
    Intros: boss previews, dungeon intros, run start quotes, class shop items.
    The Blacksmith: upgrades, discounts and the apology sale, buying, equipping,
-   reforging, durability and repair, selling.
+   reforging, durability and repair, selling. The inventory: using every item,
+   equipping, searching, traps, loot rooms, gear drops, the floor shop, the
+   Phoenix Feather, Golden Elixirs, the Shapeshifter's Mask.
    Also done: weapon growth, boss power, the DDDI boss, secret codes,
    prestige stars, Legacy Mode, the Time Descender, run modifiers, Insane
    Mode's sanity, the Gauntlet, Daily Dungeon and Weekly Ladder, the Daily

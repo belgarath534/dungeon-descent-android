@@ -4,7 +4,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The Shapeshifter's Mask (ShapeshifterMask.swift): once a run, in a fight, it
- * copies the enemy's ability for the rest of that fight. Using it comes with Inventory.
+ * copies the enemy's ability for the rest of that fight. 
  */
 object ShapeshifterMask {
     fun isMask(item: Item) = item.extra["shadowItem"] == JsonPrimitive("shapeshifterMask")
@@ -24,6 +24,30 @@ object ShapeshifterMask {
         Triple("shadowCommand", "shadow command", "You command the shadows — your ATK is increased by 15% for the rest of this combat."),
         Triple("spiritOnly", "spirit form", "You enter spirit form — you take half damage from all physical attacks this combat."),
     )
+
+    internal fun use(run: Run, index: Int): Inventory.Outcome {
+        val e = run.enemy
+        if (!run.inCombat || e == null || e.isDead)
+            return Inventory.Outcome("The Mask can only be used in combat — face an enemy first.", used = false)
+        if (run.maskUsed) return Inventory.Outcome("The Mask has already been used this run. Its power is spent.", used = false)
+        val ability: String
+        val what: String
+        val a = abilities.firstOrNull { e.flag(it.first) }
+        if (a != null) {
+            ability = a.second
+            what = a.third
+            run.fight.mask = a.first
+            if (a.first == "fearHowl") run.fight.maskFear = 3
+            if (a.first == "corruptOnHit") run.fight.maskCorrupt = maxOf(1, (e.number("corruptOnHit") ?: 1.0).toInt())
+        } else {
+            ability = "shadow essence"
+            what = "The Mask absorbs the enemy's shadow essence — you heal 30 HP."
+            run.hp = minOf(run.maxHp, run.hp + 30)
+        }
+        run.maskUsed = true
+        run.inventory.removeAt(index)
+        return Inventory.Outcome("🎭 The Mask melts into your face. You copy: $ability! $what")
+    }
 
     /** doFight: growing power, lurker strike, mimic surprise, shadow command, corruption. */
     fun attackRoll(run: Run, base: Int, log: MutableList<String>): Int {
