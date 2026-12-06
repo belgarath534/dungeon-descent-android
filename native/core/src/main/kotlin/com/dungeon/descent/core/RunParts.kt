@@ -22,17 +22,6 @@ object Hunter {
     )
 }
 
-/** 12.5 PLAYER GRAVES (Graves.swift). */
-object Graves {
-    /** One fallen hero from the Obituary. */
-    @Serializable
-    data class Grave(val id: String, val name: String, val cls: String, val dungeon: String, val killedBy: String, val floor: Int)
-
-    /** A gift left at a grave: gold, Mystery Coins or an item. */
-    @Serializable
-    data class Gift(val graveId: String, val from: String, var gold: Int = 0, var coins: Int = 0, var item: Item? = null)
-}
-
 /** HOME (Home.swift). Only the minion list so far. */
 object Home {
     const val maxMinions = 8
@@ -45,73 +34,6 @@ object Home {
     fun saveMinions(m: List<Minion>, store: GameStore) = store.setItem("dd_minions", GameJson.encodeToString(minionList, m))
 
     fun activeMinion(store: GameStore): Minion? { val id = store.getItem("dd_active_minion") ?: return null; return minions(store).firstOrNull { it.id == id } }
-}
-
-/** Room events (Encounters.swift). The types so far; the events come with the rooms. */
-object Encounters {
-    data class Event(val id: String, val title: String, val text: String, val choices: List<String>, val weight: Int, val dungeons: List<String>?)
-
-    data class Outcome(
-        var message: String,
-        var enemy: Enemy? = null,
-        var openShop: Boolean = false,
-        var item: Item? = null,
-        var gold: Int = 0,
-        var playerDied: Boolean = false,
-        /** An achievement stat to count (dd_ach_stats). */
-        var stat: String? = null,
-        /** A music track to play over the moment. */
-        var music: String? = null,
-        /** Nothing happened yet: the choice stays open. */
-        var retry: Boolean = false,
-        var spirit: String? = null,
-        var voidFragment: Boolean = false,
-        var skyFall: Boolean = false,
-        var skyCarried: Boolean = false,
-        var graveGift: Graves.Gift? = null,
-    )
-}
-
-/** 12.5 THE ECHO CHAMBER (EchoChamber.swift). */
-object EchoChamber {
-    const val id = "echo-chamber"
-    const val notes = 4
-    const val rounds = 4
-    const val maxMisses = 3
-    const val listensPerRound = 2
-    val noteNames = listOf("Low", "Middle low", "Middle high", "High")
-
-    @Serializable
-    data class Game(
-        /** The whole song: each round plays the first `length` notes. */
-        var pattern: List<Int>,
-        var startLength: Int,
-        var round: Int = 0,
-        var entered: Int = 0,
-        var misses: Int = 0,
-        var listens: Int = 0,
-    ) {
-        val length get() = startLength + round
-        val notes get() = pattern.take(length)
-        val canListen get() = listens < listensPerRound
-        val missesLeft get() = maxMisses - misses
-    }
-}
-
-/** THE SHADOW WORLD (ShadowWorld.swift). */
-object ShadowWorld {
-    const val name = "The Shadow World"
-
-    fun unlocked(store: GameStore): Boolean {
-        if (store.getItem("dd_dev_mode") == "1" || store.getItem("dd_shadowworld_unlocked") == "1") return true
-        if (store.getItem("dd_cleared_dungeons")?.contains("The Abyssal Deep") == true) {
-            store.setItem("dd_shadowworld_unlocked", "1"); return true
-        }
-        return false
-    }
-
-    /** Void Cloth: defense equal to your Shadow Corruption. */
-    fun armorDefense(run: Run) = if (run.equippedArmor?.name == "Void Cloth") run.shadowCorruption else 0
 }
 
 /** The Daily Descent (DailyDescent.swift). Only its date key so far. */

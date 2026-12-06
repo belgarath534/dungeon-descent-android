@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * XP, level-ups, level points, kill rewards and lives (Progression.swift).
- * So far: the XP table, enemy tiers and level points. gainXP, rewardKill and
+ * So far: the XP table, enemy tiers, gaining XP and level points. rewardKill and
  * handleDeath come with the systems they call.
  */
 object Progression {
@@ -13,6 +13,53 @@ object Progression {
     val xpTable = listOf(0, 100, 220, 380, 580, 820, 1100, 1430, 1810, 2240, 9999)
 
     enum class Tier { T1, T2, T3, BOSS }
+
+    /** Endless Descent's XP table (AFKRun.xpTable) and its level cap. */
+    private val afkXpTable = listOf(0, 100, 220, 380, 580, 820, 1100, 1430, 1810, 2240)
+    private const val afkMaxLevel = 50
+
+    /**
+     * The same curve as Endless Descent: the table to level 10, then 500
+     * more a level (12.0.2; levels 10 to 25 used to need 9999 each).
+     */
+    fun xpNeeded(level: Int): Int {
+        val l = maxOf(1, level)
+        if (l >= afkMaxLevel) return 9999
+        return if (l < afkXpTable.size) afkXpTable[l] else afkXpTable.last() + (l - 9) * 500
+    }
+
+    /**
+     * Adds XP and levels up as far as it reaches. Returns how many levels
+     * were gained. Each batch of level-ups gives 3 level points, once.
+     */
+    fun gainXP(run: Run, amount: Int): Int {
+        if (amount <= 0) return 0
+        var a = amount
+        if (run.pilgrimProf) a = jsRound(a * 1.15)
+        // Ancient Knowledge: the web version sold it but never applied it.
+        if (run.has("cu-xp-boost")) a = jsRound(a * 1.15)
+        if (run.backstoryXPBonus > 0) a = jsRound(a * (1 + run.backstoryXPBonus))
+        Events.bonuses(run.event)?.let { if (it.xpMult != 1.0) a = jsRound(a * it.xpMult) }
+        if (DailyChallenge.xpMult(run) != 1.0) a = jsRound(a * DailyChallenge.xpMult(run))
+        if (run.xpBoostFloors > 0) a = jsRound(a * run.xpBoostMult)
+        run.xp += a
+        if (run.level >= run.levelCap) return 0
+        var needed = xpNeeded(run.level)
+        var gained = 0
+        while (run.xp >= needed && run.level < run.levelCap) {
+            run.xp -= needed
+            run.level += 1
+            gained += 1
+            needed = xpNeeded(run.level)
+        }
+        if (gained > 0) run.levelPoints += 3
+        Races.onLevelUp(run, gained)
+        if (gained > 0 && run.backstorySPBonus > 0) {
+            run.maxSp += run.backstorySPBonus * gained
+            run.sp = minOf(run.maxSp, run.sp + run.backstorySPBonus * gained)
+        }
+        return gained
+    }
 
     fun xp(tier: Tier) = when (tier) { Tier.T1 -> 15; Tier.T2 -> 28; Tier.T3 -> 45; Tier.BOSS -> 120 }
 
