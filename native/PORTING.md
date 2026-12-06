@@ -19,10 +19,19 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
   iPhone's results (FoundationTest pins SeededDice(1)).
 - Port the Swift tests with each file.
 
+## Kotlin notes
+
+- Swift structs are values; Kotlin classes are shared. `Run.snapshot()` makes
+  a separate copy where the Swift code relies on one.
+- Saves are the iPhone's JSON shapes (`GameJson`, `IntRangeSerializer`), so a
+  run or character can move between the two.
+
 ## Order
 
 1. Done: project, `jsRound`, dice, game data (skills).
-2. Items, enemies, the run, the player character, saves.
+2. Done: items, enemies, the run, the player character, saves, the wallet,
+   weather, spirits (list), the 3D room map, the Stalker Floor, The Conductor.
+   Types a run carries whose rules aren't ported yet sit in `RunParts.kt`.
 3. Combat, skills (SkillTable, SkillEngine), enemy abilities and moves.
 4. Dungeon rooms, events, shops, leveling, multiclass, races, classes.
 5. Then the modes: Endless, the Spire, raids, guilds, co-op, and the rest.
