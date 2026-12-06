@@ -36,10 +36,11 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    the skill table (all 648 skills, generated into `SkillSpecs.kt`), skill
    tabs, learning skills and their SP cost, multiclass, subclasses, class
    traits, boss relics, corruption, the Character menu, level points.
-   Waiting on Combat: `Skills.use`. Waiting on Spells: `ClassTraits.start`,
-   `cooldown` and `voidSure`. Waiting on Inventory: `Corruption.bossPrize`.
+   Spells: the Arcane Shop, learning, types, and the fight hooks.
+   Waiting on Combat: `Skills.use`, and casting (`Spells.cast`, `read`,
+   `effect`). Waiting on Inventory: `Corruption.bossPrize`.
    `Festival.isNight` ignores events until Events is ported.
-4. Next: Spells, Combat and what it calls, then dungeon rooms, events, shops,
+4. Next: Combat and what it calls, then dungeon rooms, events, shops,
    the rest of leveling.
 5. Then the modes: Endless, the Spire, raids, guilds, co-op, and the rest.
 6. Screens, alongside: main menu, character creation, a dungeon run and fights first.

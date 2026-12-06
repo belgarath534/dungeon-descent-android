@@ -47,6 +47,38 @@ object ClassTraits {
     val elemental = setOf("soulfire", "agony", "fireball", "frost-lance", "the-tornado", "earthshake")
     val time = setOf("time-stop", "time-echo", "time-fracture")
 
+    /** Turns the class trait on for a new run. Returns the announcement. */
+    fun start(run: Run, classTraits: Boolean): String? {
+        if (!classTraits) return null
+        val t = trait(run.cls) ?: return null
+        run.classTraits = true
+        fun hp(m: Double) {
+            run.maxHp = maxOf(1, jsRound(run.maxHp * m))
+            run.hp = minOf(run.hp, run.maxHp)
+        }
+        fun potion() = run.inventory.add(Item(name = "Health Potion", icon = "🧪", type = "potion", desc = "Restores 40 HP.", heal = 40))
+        when (run.cls) {
+            "Sorcerer" -> hp(0.80)
+            "Wizard" -> {
+                hp(0.80)
+                run.inventory.add(Item(name = "Spell Scroll", icon = "📜", type = "sp-potion", desc = "Arcane scroll. Restores 40 SP.", sp = 40))
+            }
+            "Elementalist" -> { hp(0.85); Spells.entry("soulfire")?.let { run.inventory.add(Spells.scrollItem(it)) } }
+            "VoidWalker" -> hp(0.80)
+            "ShadowMage" -> hp(0.85)
+            "TimeMage" -> hp(0.82)
+            "Shaman" -> { hp(0.90); if (run.dungeon in outdoors) run.defBonus += 4 }
+            "Arcanist" -> hp(0.78)
+            "Alchemist" -> { run.potionMult *= 2; potion(); potion() }
+            "Cleric" -> run.potionMult *= 3
+            "Berserker" -> { run.atkBonus += 3; run.defBonus = maxOf(0, run.defBonus - 1) }
+            "Ranger" -> run.fleeBonus += 0.15
+            "Naturalist" -> run.defBonus += 3
+            "DeathKnight" -> run.undyingResolve = true
+        }
+        return "✦ Class Trait: ${t.name} — ${t.desc}"
+    }
+
     /** Shaman everywhere and the Naturalist in The Hollow get double the good side of tonight's conditions. */
     fun shapeWeather(run: Run) {
         val before = run.weather ?: return
@@ -217,4 +249,14 @@ object ClassTraits {
     fun skillDamageBonus(run: Run) = if (on(run, "Paladin")) 0.20 else 0.0
     /** Spells: the Elementalist's +40% on elemental spells. */
     fun spellPower(run: Run, id: String) = if (on(run, "Elementalist") && id in elemental) 1.4 else 1.0
+
+    /** Shadow Mages' shadow spells and Time Mages' time spells come back sooner. */
+    fun cooldown(run: Run, id: String, normal: Int): Int {
+        if (on(run, "ShadowMage") && id in Spells.shadow) return 0
+        if (on(run, "TimeMage") && id in time) return if (normal == Spells.cooldownPowerful) 3 else 1
+        return normal
+    }
+
+    /** Void Walkers' void spells never fail. */
+    fun voidSure(run: Run, id: String) = on(run, "VoidWalker") && id in Spells.void
 }
