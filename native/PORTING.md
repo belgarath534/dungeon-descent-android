@@ -56,7 +56,7 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Phoenix Feather, Golden Elixirs, the Shapeshifter's Mask. Encounters: special
    rooms, the floor plan, every dungeon event and its choices, Julio's fragments,
    the Sunken pages, the Fairy's Bargain and Relic Altar, the Magic Chamber, the
-   Shadow World and its events, the Echo Chamber, player graves, gaining XP, the fight loop (turns, enemy turns, ambushes, boss phases), using skills in a fight, casting spells and reading scrolls, kill rewards, death and revives, the boss timer, boss retry, boss riddles, the pre-boss gauntlet, the Abyssal rhythm, the death gold penalty, dungeon tips, the high score, playtime, offline rest, Home (bed, safe, dreams, skill upgrades, skill orbs, soul traps and minions).
+   Shadow World and its events, the Echo Chamber, player graves, gaining XP, the fight loop (turns, enemy turns, ambushes, boss phases), using skills in a fight, casting spells and reading scrolls, kill rewards, death and revives, the boss timer, boss retry, boss riddles, the pre-boss gauntlet, the Abyssal rhythm, the death gold penalty, dungeon tips, the high score, playtime, offline rest, Home (bed, safe, dreams, skill upgrades, skill orbs, soul traps and minions), achievements, trophies and lifetime stats.
    Also done: weapon growth, boss power, the DDDI boss, secret codes,
    prestige stars, Legacy Mode, the Time Descender, run modifiers, Insane
    Mode's sanity, the Gauntlet, Daily Dungeon and Weekly Ladder, the Daily
