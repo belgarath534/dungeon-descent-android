@@ -119,30 +119,6 @@ object EchoChamber {
     }
 }
 
-/** THE SKY RUINS (SkyRuins.swift). */
-object SkyRuins {
-    const val name = "The Sky Ruins"
-    fun inSky(run: Run) = run.dungeon == name
-
-    @Serializable
-    data class State(
-        var poison: Int = 0, var poisonTurns: Int = 0, var gardenTurns: Int = 0, var gardenStage: Int = 0,
-        /** "strangle", "sleep", "ivy" or "gust": your next action is lost. */
-        var loseTurn: String? = null,
-        var bleedTurns: Int = 0, var falls: Int = 0, var seedUsed: Boolean = false, var antidoteUsed: Boolean = false,
-        var rootsBurnedEarly: Boolean = false, var stoneUsed: Boolean = false,
-    )
-
-    /** isSkyRuinsUnlocked: clearing The Shadow World shows the way up. */
-    fun unlocked(store: GameStore): Boolean {
-        if (store.getItem("dd_dev_mode") == "1" || store.getItem("dd_skyruins_unlocked") == "1") return true
-        if (store.getItem("dd_cleared_dungeons")?.contains("The Shadow World") == true) {
-            store.setItem("dd_skyruins_unlocked", "1"); return true
-        }
-        return false
-    }
-}
-
 /** THE SHADOW WORLD (ShadowWorld.swift). */
 object ShadowWorld {
     const val name = "The Shadow World"
