@@ -231,7 +231,7 @@ object RaidSave {
     fun coins(store: GameStore): Int = CoinShop.readObject(store, "dd_raid")["mysteryCoins"].asNumber()?.toInt() ?: 0
 
     fun syncCoins(store: GameStore, total: Int) {
-        val d = CoinShop.readObject(store, "dd_raid") + ("mysteryCoins" to JsonPrimitive(total.toDouble()))
+        val d = CoinShop.readObject(store, "dd_raid") + ("mysteryCoins" to numJson(total.toDouble()))
         store.setItem("dd_raid", JsonObject(d).toString())
     }
 }

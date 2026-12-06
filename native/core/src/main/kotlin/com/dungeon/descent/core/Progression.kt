@@ -22,6 +22,14 @@ object Progression {
      * The same curve as Endless Descent: the table to level 10, then 500
      * more a level (12.0.2; levels 10 to 25 used to need 9999 each).
      */
+    /** Endless Descent's XP to the next level, or null at level 50 (AFKRun.xpToLevelUp). */
+    fun afkXpToLevelUp(level: Int): Int? {
+        if (level < 1 || level >= afkMaxLevel) return null
+        return if (level < afkXpTable.size) afkXpTable[level] else afkXpTable.last() + (level - 9) * 500
+    }
+
+    const val afkLevelCap = 50
+
     fun xpNeeded(level: Int): Int {
         val l = maxOf(1, level)
         if (l >= afkMaxLevel) return 9999
