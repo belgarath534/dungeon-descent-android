@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "DungeonDescent"
+// core: the game's rules in plain Kotlin (a port of the iPhone's DungeonCore),
+// tested on any computer. app: the Android screens.
+include(":core", ":app")
