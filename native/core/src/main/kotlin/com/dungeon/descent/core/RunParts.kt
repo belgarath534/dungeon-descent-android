@@ -22,12 +22,6 @@ object Hunter {
     )
 }
 
-/** THE MEDUSA ARC (Medusa.swift). */
-object Medusa {
-    @Serializable
-    data class Arc(var met: Boolean = false, var joined: Boolean = false, var fatherFound: Boolean = false)
-}
-
 /** ALCHEMY (Alchemy.swift): potion effects that last beyond one fight. */
 object Alchemy {
     @Serializable
@@ -45,6 +39,68 @@ object Graves {
     /** One fallen hero from the Obituary. */
     @Serializable
     data class Grave(val id: String, val name: String, val cls: String, val dungeon: String, val killedBy: String, val floor: Int)
+
+    /** A gift left at a grave: gold, Mystery Coins or an item. */
+    @Serializable
+    data class Gift(val graveId: String, val from: String, var gold: Int = 0, var coins: Int = 0, var item: Item? = null)
+}
+
+/** HOME (Home.swift). Only the minion list so far. */
+object Home {
+    private val minionList = kotlinx.serialization.builtins.ListSerializer(Minion.serializer())
+
+    fun minions(store: GameStore): List<Minion> =
+        store.getItem("dd_minions")?.let { runCatching { GameJson.decodeFromString(minionList, it) }.getOrNull() } ?: emptyList()
+
+    fun saveMinions(m: List<Minion>, store: GameStore) = store.setItem("dd_minions", GameJson.encodeToString(minionList, m))
+
+    fun activeMinion(store: GameStore): Minion? { val id = store.getItem("dd_active_minion") ?: return null; return minions(store).firstOrNull { it.id == id } }
+}
+
+/** The seasonal shops' combat items (SeasonalItems.swift). The list so far; using them comes with items in fights. */
+object SeasonalItems {
+    private fun make(id: String, name: String, icon: String, type: String, desc: String) =
+        Item(name = name, icon = icon, type = type, desc = desc, extra = mapOf("seasonal" to kotlinx.serialization.json.JsonPrimitive(id)))
+
+    val all: Map<String, Item> = mapOf(
+        "liberty-firework" to make("liberty-firework", "Mega Firework", "🎆", "consumable", "Use in combat: deals 80 damage plus 5 per level."),
+        "liberty-cannon" to make("liberty-cannon", "Patriot Cannon", "💣", "consumable", "Use in combat: instantly defeats any non-boss enemy."),
+        "liberty-potion" to make("liberty-potion", "Freedom Potion", "🔵", "potion", "Heals 100 HP and grants immunity to debuffs for 3 turns."),
+        "stpat-stout" to make("stpat-stout", "Irish Stout", "🍺", "potion", "Heals 50 HP but reduces your ATK by 3 for 2 turns."),
+        "stpat-charm" to make("stpat-charm", "Leprechaun's Charm", "🧝", "consumable", "Your next attack is guaranteed to critically hit."),
+        "stpat-rainbow" to make("stpat-rainbow", "Rainbow Shield", "🌈", "consumable", "Use in combat: absorbs the next 40 damage taken."),
+        "val-love-potion" to make("val-love-potion", "Love Potion", "💘", "consumable", "Use in combat: charms a non-boss enemy to fight for you for 2 turns, then it turns on you."),
+        "val-rose" to make("val-rose", "Enchanted Rose", "🌹", "consumable", "+8 ATK for 4 turns. Beautiful and dangerous."),
+        "val-cupid-arrow" to make("val-cupid-arrow", "Cupid's Arrow", "🏹", "consumable", "Guaranteed critical hit on your next attack."),
+        "val-heart-shield" to make("val-heart-shield", "Heart Shield", "💗", "consumable", "Use in combat: absorbs the next 45 damage taken."),
+    )
+
+    fun id(item: Item): String? = item.extra["seasonal"].asString()
+}
+
+/** Room events (Encounters.swift). The types so far; the events come with the rooms. */
+object Encounters {
+    data class Event(val id: String, val title: String, val text: String, val choices: List<String>, val weight: Int, val dungeons: List<String>?)
+
+    data class Outcome(
+        var message: String,
+        var enemy: Enemy? = null,
+        var openShop: Boolean = false,
+        var item: Item? = null,
+        var gold: Int = 0,
+        var playerDied: Boolean = false,
+        /** An achievement stat to count (dd_ach_stats). */
+        var stat: String? = null,
+        /** A music track to play over the moment. */
+        var music: String? = null,
+        /** Nothing happened yet: the choice stays open. */
+        var retry: Boolean = false,
+        var spirit: String? = null,
+        var voidFragment: Boolean = false,
+        var skyFall: Boolean = false,
+        var skyCarried: Boolean = false,
+        var graveGift: Graves.Gift? = null,
+    )
 }
 
 /** 12.5 THE ECHO CHAMBER (EchoChamber.swift). */
