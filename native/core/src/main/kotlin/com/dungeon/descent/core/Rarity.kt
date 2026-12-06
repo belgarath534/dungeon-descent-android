@@ -84,11 +84,3 @@ object Rarity {
 val Item.rarityEffect: String? get() = extra["rarityEffect"].asString()
 val Run.weaponEffect: String? get() = equippedWeapon?.rarityEffect
 val Run.armorEffect: String? get() = equippedArmor?.rarityEffect
-
-/** The Blacksmith (Blacksmith.swift). Only what fights need so far; the shop comes with the menus. */
-object Blacksmith {
-    fun rarityIndex(item: Item): Int {
-        val id = item.extra["rarity"].asString() ?: return 0
-        return Rarity.tiers.indexOfFirst { it.id == id }.let { if (it < 0) 0 else it }
-    }
-}

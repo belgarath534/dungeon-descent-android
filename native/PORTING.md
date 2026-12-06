@@ -50,6 +50,8 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    rules and the seasonal combat items. Picking enemies: normal, elite guardian,
    bosses, and Endless Descent's own foes. The Wishing Well and the Music Room.
    Intros: boss previews, dungeon intros, run start quotes, class shop items.
+   The Blacksmith: upgrades, discounts and the apology sale, buying, equipping,
+   reforging, durability and repair, selling.
    Also done: weapon growth, boss power, the DDDI boss, secret codes,
    prestige stars, Legacy Mode, the Time Descender, run modifiers, Insane
    Mode's sanity, the Gauntlet, Daily Dungeon and Weekly Ladder, the Daily
