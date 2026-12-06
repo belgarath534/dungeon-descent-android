@@ -133,4 +133,33 @@ class ForgeGearTest {
         assertEquals(1, g.items.count { it.type == "enchanter" })
         assertNotNull(Drops.spiritOrb(emptySet(), LoadedDice(listOf(0), listOf(true))))
     }
+
+    @Test fun winningARunKeepsAMountainbreakerForgedMeanwhile() {
+        val store = MemoryStore()
+        assertTrue(Mountainbreaker.forge(store).second.contains("You have 0"))
+        Mountainbreaker.addShards(5, store)
+        val run = newRun()
+        GlobalInventory(store).loadInto(run)
+        assertTrue(Mountainbreaker.forge(store).second.contains("is yours"))
+        GlobalInventory(store).keep(run)
+        assertTrue(GlobalInventory(store).has("Mountainbreaker"))
+        assertTrue(!Mountainbreaker.isLost(store))
+        GlobalInventory(store).loadInto(run)
+        GlobalInventory(store).keep(run)
+        assertEquals(1, GlobalInventory(store).items.count { it.name == "Mountainbreaker" })
+    }
+
+    @Test fun aLostMountainbreakerCanBeRecoveredOnce() {
+        val store = MemoryStore()
+        Mountainbreaker.addShards(5, store)
+        Mountainbreaker.forge(store)
+        GlobalInventory(store).save(emptyList())
+        assertTrue(Mountainbreaker.isLost(store))
+        assertTrue(!Mountainbreaker.isLost(store, alsoCarried = true))
+        assertTrue(Mountainbreaker.recover(store).first)
+        val back = GlobalInventory(store).items.first { it.name == "Mountainbreaker" }
+        assertEquals(Mountainbreaker.recoveredLevel, back.level)
+        assertEquals(Mountainbreaker.maxMemory, Mountainbreaker.memory(back))
+        assertTrue(!Mountainbreaker.recover(store).first, "Recovered twice")
+    }
 }
