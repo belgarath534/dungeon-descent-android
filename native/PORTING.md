@@ -32,8 +32,15 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
 2. Done: items, enemies, the run, the player character, saves, the wallet,
    weather, spirits (list), the 3D room map, the Stalker Floor, The Conductor.
    Types a run carries whose rules aren't ported yet sit in `RunParts.kt`.
-3. Combat, skills (SkillTable, SkillEngine), enemy abilities and moves.
-4. Dungeon rooms, events, shops, leveling, multiclass, races, classes.
+3. Done: enemy abilities and moves, damage types, races, rarity, enchantments,
+   the skill table (all 648 skills, generated into `SkillSpecs.kt`), skill
+   tabs, learning skills and their SP cost, multiclass, subclasses, class
+   traits, boss relics, corruption, the Character menu, level points.
+   Waiting on Combat: `Skills.use`. Waiting on Spells: `ClassTraits.start`,
+   `cooldown` and `voidSure`. Waiting on Inventory: `Corruption.bossPrize`.
+   `Festival.isNight` ignores events until Events is ported.
+4. Next: Spells, Combat and what it calls, then dungeon rooms, events, shops,
+   the rest of leveling.
 5. Then the modes: Endless, the Spire, raids, guilds, co-op, and the rest.
 6. Screens, alongside: main menu, character creation, a dungeon run and fights first.
 7. Firebase (accounts, cloud saves, chat features), Google Play Games, sound.

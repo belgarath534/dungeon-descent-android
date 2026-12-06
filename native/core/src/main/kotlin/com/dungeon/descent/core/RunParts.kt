@@ -191,6 +191,8 @@ object ShadowWorld {
 /** LEGACY MODE (Legacy.swift). */
 object Legacy {
     const val maxLevel = 50
+
+    fun isLegacy(ch: PlayerCharacter) = ch.runMode == "legacy"
 }
 
 /** Rooms (Rooms.swift). */
@@ -199,8 +201,16 @@ object Rooms {
     enum class Outcome { fight, loot, event }
 }
 
-/** CLASS TUNING (CharacterTuning.swift). */
-object CharacterTuning {
-    /** 12.4: the second class whose skills are mixed in. */
-    fun secondClass(ch: PlayerCharacter): String? = ch.extra["secondClass"].asString()?.takeIf { it.isNotEmpty() && it != ch.cls }
+
+/** The Coin Shop (CoinShop.swift). Only the night check so far. */
+object CoinShop {
+    /** isNightTime: 8 PM to 8 AM. */
+    fun isNight(hour: Int) = hour >= 20 || hour < 8
+    fun isNightNow() = Festival.isNight() || isNight(java.time.LocalTime.now().hour)
+}
+
+/** Festivals (Festival.swift). Only the night check so far; the active event comes with Events. */
+object Festival {
+    /** The Longest Night: night all day. */
+    fun isNight(event: String? = null) = event == "longestnight"
 }
