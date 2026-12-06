@@ -40,6 +40,12 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Waiting on Combat: `Skills.use`, and casting (`Spells.cast`, `read`,
    `effect`). Waiting on Inventory: `Corruption.bossPrize`.
    `Festival.isNight` ignores events until Events is ported.
+   Also done: weapon growth, boss power, the DDDI boss, secret codes,
+   prestige stars, Legacy Mode, the Time Descender, run modifiers, Insane
+   Mode's sanity, the Gauntlet, Daily Dungeon and Weekly Ladder, the Daily
+   Challenge, the Shapeshifter's Mask and the Mountainbreaker (fight parts).
+   Left for later in these: Prestige.prestige and DailyChallenge.complete
+   (Spire coins), TimeDescender.victory (gainXP), Mountainbreaker forging.
 4. Next: Combat and what it calls, then dungeon rooms, events, shops,
    the rest of leveling.
 5. Then the modes: Endless, the Spire, raids, guilds, co-op, and the rest.
