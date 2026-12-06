@@ -22,18 +22,6 @@ object Hunter {
     )
 }
 
-/** ALCHEMY (Alchemy.swift): potion effects that last beyond one fight. */
-object Alchemy {
-    @Serializable
-    data class Brews(
-        var burnNext: Boolean = false, var stunNext: Boolean = false,
-        var dodge: Double = 0.0, var dodgeTurns: Int = 0, var mirror: Boolean = false,
-        var phantomTurns: Int = 0, var gravityTurns: Int = 0,
-        var leech: Double = 0.0, var leechTurns: Int = 0, var rageTurns: Int = 0, var fogTurns: Int = 0,
-        var timeStop: Int = 0, var corrDamage: Int = 0, var corrTurns: Int = 0,
-    )
-}
-
 /** 12.5 PLAYER GRAVES (Graves.swift). */
 object Graves {
     /** One fallen hero from the Obituary. */
