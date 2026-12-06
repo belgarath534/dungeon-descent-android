@@ -52,6 +52,7 @@ class GameContent private constructor(val raw: JsonObject) {
         EnemySpecial(o.str("name") ?: "", o.num("chance") ?: 0.0, o.str("msg") ?: "", o.str("effect") ?: "")
     }
 
+    val dailyQuests: List<DailyQuest> by lazy { json.decodeFromJsonElement(raw.getValue("dailyQuests")) }
     val achievements: List<Achievement> by lazy { json.decodeFromJsonElement(raw.getValue("achievements")) }
 
     val dungeonNames: Set<String> get() = dungeons.keys
