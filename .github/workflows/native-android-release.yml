@@ -45,9 +45,9 @@ jobs:
           CM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           CM_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           CM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          # Above the Capacitor app's numbers, and higher on every run.
-          VERSION_CODE: ${{ 1000 + github.run_number }}
         run: |
+          # Above the Capacitor app's numbers, and higher on every run.
+          export VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           ALIASES=$(keytool -list -keystore "$CM_KEYSTORE_PATH" -storepass "$CM_KEYSTORE_PASSWORD" 2>/dev/null | grep -i "PrivateKeyEntry" | cut -d, -f1)
           if ! echo "$ALIASES" | grep -qxF "$CM_KEY_ALIAS"; then
             if [ "$(echo "$ALIASES" | grep -c .)" = 1 ]; then export CM_KEY_ALIAS="$ALIASES"; echo "Using the only key in the file."
