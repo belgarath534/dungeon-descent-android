@@ -154,3 +154,88 @@ class ModesMoreTest {
         assertEquals(listOf(12, 7, 3), ShadowRealm.board(store).map { it.wave })
     }
 }
+
+/** Ports GuildTests and TournamentTests. */
+class GuildsTournamentTest {
+    @Test fun guildNames() {
+        assertNull(Guilds.nameProblem("Iron Wolves"))
+        assertNull(Guilds.nameProblem("Leo's Raiders-2"))
+        assertNotNull(Guilds.nameProblem("Io"))
+        assertNotNull(Guilds.nameProblem("a".repeat(25)))
+        assertNotNull(Guilds.nameProblem("Wolves/Den"))
+        assertNotNull(Guilds.nameProblem("Dragon🐉"))
+        assertNotNull(Guilds.nameProblem("Two  Spaces"))
+        assertNotNull(Guilds.nameProblem("shit guild"))
+        assertEquals("iron wolves", Guilds.key("  Iron Wolves "))
+        assertNotNull(Guilds.descProblem("a".repeat(121)))
+    }
+
+    @Test fun guildWeekBossStrikesAndReward() {
+        val monday = LocalDateTime.of(2026, 11, 23, 0, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val sunday = LocalDateTime.of(2026, 11, 29, 23, 0).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val w = Guilds.week(monday)
+        assertEquals("2026-W48", w.key)
+        assertEquals(Guilds.week(sunday), w)
+        assertNotEquals(Guilds.week(sunday + 2 * 3_600_000L).boss, w.boss)
+        assertEquals("2026-W47", Guilds.lastWeek(monday).key)
+        assertEquals(7, Guilds.daysLeft(monday))
+        assertEquals(1, Guilds.daysLeft(sunday))
+        assertEquals(16_000, Guilds.hp(1))
+        assertEquals(130_000, Guilds.hp(20))
+        assertEquals(130_000, Guilds.hp(50))
+
+        val store = MemoryStore()
+        val dice = LoadedDice(listOf(250, 0), listOf(true))
+        val s = Guilds.strike(w, 10, store, monday, dice)!!
+        assertEquals(500, s.damage)
+        assertTrue(s.crit)
+        assertEquals(4, Guilds.strikesLeft(store, monday))
+        repeat(4) { assertNotNull(Guilds.strike(w, 10, store, monday, dice)) }
+        assertNull(Guilds.strike(w, 10, store, monday, dice))
+        // A new day, new strikes; the week's damage keeps adding up.
+        val tuesday = monday + 86_400_000L
+        assertEquals(5, Guilds.strikesLeft(store, tuesday))
+        val before = Guilds.myDamage(w, store)
+        val t = Guilds.strike(w, 10, store, tuesday, dice)!!
+        assertEquals(before + t.damage, t.myTotal)
+
+        val wallet = Wallet(store)
+        assertNull(Guilds.claim(w, 20_000, 3, store, wallet))
+        assertNotNull(Guilds.claim(w, 28_000, 3, store, wallet))
+        assertNull(Guilds.claim(w, 28_000, 3, store, wallet))
+        assertEquals("5", store.getItem("dd_soul_fragments"))
+        assertNull(Guilds.claim(Guilds.lastWeek(monday), 999_999, 3, store, wallet), "no strikes, no reward")
+        assertTrue(Guilds.status(w, 1_000, 1, monday).startsWith("${w.boss.name}: 15,000 of 16,000 HP left."))
+    }
+
+    private fun date(y: Int, m: Int, d: Int) = LocalDateTime.of(y, m, d, 12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    @Test fun tournamentSeasonsAndCountdown() {
+        val oct3 = Tournament.season(date(2026, 10, 3))
+        assertTrue(oct3.active)
+        assertEquals("season_3_2026", oct3.key)
+        assertEquals("Autumn 2026", oct3.name)
+        assertEquals("The Eternal Colossus", oct3.boss.name)
+        val oct26 = Tournament.season(date(2026, 10, 26))
+        assertFalse(oct26.active)
+        assertEquals(67, oct26.daysUntil)
+        val feb = Tournament.season(date(2026, 2, 10))
+        assertFalse(feb.active)
+        assertEquals("The Eternal Colossus", feb.boss.name)
+        assertEquals("The Void Sovereign", Tournament.season(date(2026, 4, 2)).boss.name)
+    }
+
+    @Test fun tournamentFightScoresAndBest() {
+        val ch = PlayerCharacter.create("Ivy", "Warrior", "Human", "Blacksmith", "Crypt of Malachar", Difficulty.WANDERER)
+        val fight = Tournament(ch, Tournament.bosses[0])
+        val dice = SeededDice(3u)
+        while (!fight.done) fight.act(Tournament.Action.heavy, dice)
+        assertEquals(fight.damageDealt + fight.speedBonus + fight.survivalBonus, fight.score)
+        if (!fight.won) assertEquals(fight.damageDealt, fight.score)
+        val store = MemoryStore()
+        val s = Tournament.season(date(2026, 10, 3))
+        assertTrue(Tournament.record(300, s, store))
+        assertFalse(Tournament.record(200, s, store))
+        assertEquals(300, Tournament.best(s, store))
+    }
+}
