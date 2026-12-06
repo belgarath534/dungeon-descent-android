@@ -1,0 +1,64 @@
+# The native Android app to Google Play, signed on GitHub the same way as
+# android-release.yml (on the android-12.4 branch): the upload key comes from
+# the private repository belgarath534/iOS-certificates, with these repository
+# secrets: PRIVATE_REPO_TOKEN, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
+# ANDROID_KEY_PASSWORD, GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS.
+# It goes to the Internal testing track only (not to players) until Leo says
+# the native app is ready. Runs when pushed to native-android-release.
+name: Native Android release
+
+on:
+  push:
+    branches: [native-android-release]
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android SDK 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Game rule tests
+        working-directory: native
+        run: ./gradlew :core:test --no-daemon
+      - name: Fetch the signing key from the private repository
+        uses: actions/checkout@v4
+        with:
+          repository: belgarath534/iOS-certificates
+          token: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          path: private-keys
+      - name: Signing key
+        run: |
+          KS=$(find private-keys -type f \( -name '*.jks' -o -name '*.keystore' \) | head -1)
+          if [ -z "$KS" ]; then echo "::error::No .jks or .keystore file in iOS-certificates"; exit 1; fi
+          cp "$KS" "$RUNNER_TEMP/upload.jks"
+          rm -rf private-keys
+      - name: Build the signed app bundle
+        env:
+          CM_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
+          CM_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CM_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CM_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          # Above the Capacitor app's numbers, and higher on every run.
+          VERSION_CODE: ${{ 1000 + github.run_number }}
+        run: |
+          ALIASES=$(keytool -list -keystore "$CM_KEYSTORE_PATH" -storepass "$CM_KEYSTORE_PASSWORD" 2>/dev/null | grep -i "PrivateKeyEntry" | cut -d, -f1)
+          if ! echo "$ALIASES" | grep -qxF "$CM_KEY_ALIAS"; then
+            if [ "$(echo "$ALIASES" | grep -c .)" = 1 ]; then export CM_KEY_ALIAS="$ALIASES"; echo "Using the only key in the file."
+            else echo "::error::The alias secret matches no key in the file."; exit 1; fi
+          fi
+          cd native && ./gradlew :app:bundleRelease --no-daemon
+          rm -f "$RUNNER_TEMP/upload.jks"
+      - name: Send it to Google Play (Internal testing)
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS }}
+          TRACK: internal
+        run: |
+          pip install --quiet google-auth requests
+          python3 tools/play-upload.py native/app/build/outputs/bundle/release/app-release.aab

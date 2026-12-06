@@ -13,8 +13,26 @@ android {
         applicationId = "com.dungeon.descent"
         minSdk = 24          // Android 7 (the Capacitor app needs Android 9; Compose needs 7)
         targetSdk = 36
-        versionCode = 100
+        // Google Play needs a higher number every upload: the release workflow sets it.
+        versionCode = (System.getenv("VERSION_CODE") ?: "100").toInt()
         versionName = "12.5"
+    }
+    // Signed with the same upload key as the Capacitor app (from the private
+    // iOS-certificates repo, in the release workflow), so Google Play takes it as an update.
+    signingConfigs {
+        create("release") {
+            System.getenv("CM_KEYSTORE_PATH")?.let { path ->
+                storeFile = file(path)
+                storePassword = System.getenv("CM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CM_KEY_ALIAS")
+                keyPassword = System.getenv("CM_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv("CM_KEYSTORE_PATH") != null) signingConfig = signingConfigs.getByName("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
