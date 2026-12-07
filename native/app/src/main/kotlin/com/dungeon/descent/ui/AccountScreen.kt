@@ -29,6 +29,8 @@ fun AccountScreen(game: GameModel, back: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var inbox by remember { mutableStateOf<List<Account.InboxMessage>?>(null) }
     var inboxLoads by remember { mutableIntStateOf(0) }
+    var pickingTitle by remember { mutableStateOf(false) }
+    var titles by remember { mutableIntStateOf(0) }
     val signedIn = Account.signedIn
 
     LaunchedEffect(signedIn, inboxLoads) { if (signedIn) Account.inbox { inbox = it } else inbox = null }
@@ -51,6 +53,11 @@ fun AccountScreen(game: GameModel, back: () -> Unit) {
             InfoText("Leaderboard name: ${Account.displayName} · ${Account.title}", color = Gold)
             OutlinedTextField(username, { username = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("Username (3–20 letters, numbers or _)") }, singleLine = true)
             ActionButton("🏷 Set Username", { Account.setUsername(username) }, spoken = "Set username")
+            ActionButton(if (pickingTitle) "Close Titles" else "🏷 Change Title", {
+                pickingTitle = !pickingTitle
+                if (pickingTitle) Speech.announce("Choose your title. First 10 titles are free. Others cost Mystery Coins.", 0.3)
+            }, spoken = if (pickingTitle) "Close the title list" else "Change your title")
+            if (pickingTitle) TitlePicker(game, Account.displayName, titles) { titles++ }
             ActionButton("☁ Sync Save to Cloud", { com.dungeon.descent.CloudSave.sync(game, silent = false) }, spoken = "Sync save to cloud now")
             ActionButton("📥 Load from Cloud", { com.dungeon.descent.CloudSave.load(game) }, spoken = "Load save from cloud, replacing this device's save")
             ActionButton("🏆 Upload High Score", { Account.uploadScore() }, spoken = "Upload your high score to the global leaderboard")
@@ -75,5 +82,36 @@ fun AccountScreen(game: GameModel, back: () -> Unit) {
             }, spoken = if (confirmDelete) "Confirm delete account" else "Delete account and its cloud data")
         }
         if (Account.message.isNotEmpty()) InfoText(Account.message, color = Color(Account.messageColor))
+    }
+}
+
+/** #ov-title-picker: free titles, ones bought with Mystery Coins, and earned ones. */
+@Composable
+private fun TitlePicker(game: GameModel, name: String, version: Int, changed: () -> Unit) {
+    val store = game.store
+    val current = remember(version) { com.dungeon.descent.core.Titles.current(store) }
+    val coins = remember(version) { com.dungeon.descent.core.CoinShop.coins(store) }
+    Heading("Choose Your Title")
+    InfoText("Currently: $name the $current", color = Gold)
+    InfoText("🪙 $coins Mystery Coins available", color = Gold)
+    for ((tag, cost) in remember(version) { com.dungeon.descent.core.Titles.listed(store) }) {
+        val owned = com.dungeon.descent.core.Titles.isOwned(tag, store)
+        when {
+            tag == current -> InfoText("$name the $tag ✓ Active", spoken = "$name the $tag, active title", color = Gold)
+            owned -> ActionButton("$name the $tag — Select", {
+                com.dungeon.descent.core.Titles.select(tag, store)
+                changed()
+                Speech.announce("Title changed to $name the $tag.")
+            }, spoken = "Select title $name the $tag")
+            coins >= cost -> ActionButton("$name the $tag — 🪙 $cost", {
+                if (com.dungeon.descent.core.Titles.buy(tag, store)) {
+                    changed()
+                    game.refresh()
+                    com.dungeon.descent.Sfx.play(com.dungeon.descent.R.raw.sfx_unlock)
+                    Speech.announce("Title unlocked: $tag. ${com.dungeon.descent.core.CoinShop.coins(store)} coins remaining. Title changed to $name the $tag.")
+                } else Speech.announce("Not enough Mystery Coins.")
+            }, spoken = "Buy title $tag for $cost mystery coins")
+            else -> InfoText("$name the $tag — 🪙 $cost", spoken = "$tag costs $cost mystery coins, not enough coins", color = Dim)
+        }
     }
 }
