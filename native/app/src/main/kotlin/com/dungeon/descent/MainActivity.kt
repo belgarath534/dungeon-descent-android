@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
         openEndless.value = intent?.getBooleanExtra(OPEN_ENDLESS, false) == true
         Speech.attach(window.decorView)
         Sfx.attach(this)
+        Music.attach(this)
         Narrator.attach(this)
         // The shared Void Reaper: its banner, the curse, and the reward when it falls.
         VoidReaperLive.onReward = { gold, coins ->
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
             Presence.start(game)
         }
         Sfx.apply(game.settings)
+        Music.apply(game.settings)
         ConductorAudio.attach(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -105,6 +107,16 @@ class MainActivity : ComponentActivity() {
                         confirmButton = { androidx.compose.material3.TextButton({ CloudSave.keepCloud(game) }) { androidx.compose.material3.Text("Use the cloud save") } },
                         dismissButton = { androidx.compose.material3.TextButton({ CloudSave.keepDevice(game) }) { androidx.compose.material3.Text("Keep this device's save") } },
                     )
+                    // Each screen's music (the dungeon and Endless Descent choose their own).
+                    LaunchedEffect(screen) {
+                        when (val s = screen) {
+                            Screen.Menu -> Music.enter("menu")
+                            Screen.Create -> Music.enter("create")
+                            Screen.Settings -> Music.enter("settings")
+                            is Screen.Place -> Music.enter(s.id)
+                            else -> {}
+                        }
+                    }
                     when (val s = screen) {
                         Screen.Menu -> {
                             current = null
@@ -174,8 +186,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         com.dungeon.descent.core.CommandCenter.Action.CancelSchedule -> com.dungeon.descent.ui.CommandSchedule.cancel()
                                         com.dungeon.descent.core.CommandCenter.Action.Daily -> screen = Screen.Place("daily")
-                                        is com.dungeon.descent.core.CommandCenter.Action.Play, com.dungeon.descent.core.CommandCenter.Action.StopMusic ->
-                                            Speech.announce("Music isn't on Android yet. It's coming in a later update.", 1.0)
+                                        is com.dungeon.descent.core.CommandCenter.Action.Play -> Music.track(a.track)
+                                        com.dungeon.descent.core.CommandCenter.Action.StopMusic -> Music.stop()
                                     }
                                 }
                                 "hideseek" -> com.dungeon.descent.ui.HideSeekScreen(game, back)
@@ -209,6 +221,8 @@ class MainActivity : ComponentActivity() {
                         Screen.Endless -> {
                             val back = { if (game.afk.phase != AFKModel.Phase.running) game.afk.phase = AFKModel.Phase.setup; go(Screen.Menu, "Character list.") }
                             BackHandler { back() }
+                            val running = game.afk.phase == AFKModel.Phase.running
+                            LaunchedEffect(running) { Music.ambient(null); Music.track(if (running) "afk" else "menu") }
                             EndlessScreen(game, onBegin = ::beginEndless, onBack = back)
                         }
                         is Screen.Dungeon -> key(s) {
@@ -233,6 +247,7 @@ class MainActivity : ComponentActivity() {
         game.afk.catchUp()
         game.afk.startTicking()
         current?.wake()
+        Music.resume()
         CloudSave.check(game, launch = false)
         CloudSave.autoSync(game)
     }
@@ -243,6 +258,7 @@ class MainActivity : ComponentActivity() {
         game.afk.inForeground = false
         game.afk.stopTicking()
         current?.fleeDungeon()
+        Music.pause()
         game.saveNow()
         CloudSave.syncOnLeave(game)
     }

@@ -44,15 +44,17 @@ fun ChroniclesScreen(game: GameModel, back: () -> Unit) {
     }
 
     Place("📜 The Chronicles", back) {
-        ChoiceGroup(listOf(Choice("lore", "Lore"), Choice("library", "Library"), Choice("journal", "Journal")), tab) { id ->
+        ChoiceGroup(listOf(Choice("lore", "Lore"), Choice("library", "Library"), Choice("journal", "Journal"), Choice("music", "Music")), tab) { id ->
             tab = id
             Speech.announce(when (id) {
                 "library" -> "Library. ${ChroniclesData.library(game.store).size} stories available. Swipe through to find one and double tap to read."
                 "journal" -> "Character journal."
+                "music" -> "Music Player. ${ChroniclesData.shared.music.size} tracks available. Select a track then press Play."
                 else -> "Lore."
             })
         }
         when (tab) {
+            "music" -> MusicPlayerPanel(game)
             "library" -> {
                 InfoText("Stories from the world of Dungeon Descent. Written by the creators and submitted by players.", color = Dim)
                 for (sh in ChroniclesData.library(game.store)) {

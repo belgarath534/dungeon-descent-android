@@ -38,6 +38,7 @@ fun BossRushScreen(game: GameModel, back: () -> Unit) {
         val secs = (System.currentTimeMillis() / 1000.0 - b.startedAt).toInt()
         val d = LocalDate.now()
         if (b.won) {
+            com.dungeon.descent.Music.track("raid-victory")
             BossRushScore.save(BossRushScore(9, secs, "${secs / 60}m ${secs % 60}s", b.cls, "${d.year}-${d.monthValue}-${d.dayOfMonth}"), game.store)
             game.achievements.markOnce("bossRushComplete")
             HighScore.add("boss_rush", 2000, game.store)

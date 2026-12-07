@@ -48,6 +48,7 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
     fun flip(key: String, name: String, on: Boolean) {
         s.set(key, on)
         Sfx.apply(s)
+        com.dungeon.descent.Music.apply(s)
         tick++
         Speech.announce("$name ${if (on) "on" else "off"}.")
     }
@@ -57,6 +58,8 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
         ActionButton("← Back", close, spoken = "Close settings")
 
         Heading("🔊 Audio")
+        Option("Music", "Each dungeon's music, battle and boss themes, and the menus'.", s.musicOn) { flip("music_on", "Music", it) }
+        Level("Music volume", s.musicVolume, enabled = s.musicOn) { s.setLevel("music_volume", it); com.dungeon.descent.Music.apply(s) }
         Option("Sound Effects", "Hits, footsteps, the growl in the dark, 3D Mode's cues. The Echo Chamber's notes and the Conductor's song always play: you can't play them without sound.",
             s.sfxOn) { flip("sfx_on", "Sound effects", it) }
         var volume by remember { mutableFloatStateOf(s.sfxVolume) }
@@ -166,7 +169,7 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
 
 /** A volume, read as a percentage and moved in 10% steps. */
 @Composable
-private fun Level(name: String, start: Float, enabled: Boolean = true, save: (Float) -> Unit) {
+internal fun Level(name: String, start: Float, enabled: Boolean = true, save: (Float) -> Unit) {
     var v by remember { mutableFloatStateOf(start) }
     val percent = (v * 100).roundToInt()
     Text("$name: $percent", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.clearAndSetSemantics { })

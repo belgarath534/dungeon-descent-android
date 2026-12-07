@@ -50,6 +50,16 @@ import com.dungeon.descent.Speech
 fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
     // Kotlin's Run changes in place: reading the version makes this redraw after every action.
     @Suppress("UNUSED_VARIABLE") val v = model.version
+    // The run's music and ambience, changing as it does (playMusic).
+    val track = model.musicTrack
+    LaunchedEffect(track) { when (track) { null -> {}; "" -> com.dungeon.descent.Music.silence(); else -> com.dungeon.descent.Music.track(track) } }
+    val ambience = model.ambientKey
+    LaunchedEffect(ambience) { com.dungeon.descent.Music.ambient(ambience) }
+    if (model.musicPlayerOpen) {
+        BackHandler { model.closeMusicPlayer() }
+        Place("🎵 Music Player", model::closeMusicPlayer, "Back to Dungeon") { MusicPlayerPanel(model.game) }
+        return
+    }
     model.blacksmith?.let { b ->
         BackHandler { model.closeBlacksmith() }
         BlacksmithScreen(b, model::closeBlacksmith)

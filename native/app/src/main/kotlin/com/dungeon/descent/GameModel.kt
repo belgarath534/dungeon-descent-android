@@ -276,6 +276,9 @@ class Settings(private val prefs: SharedPreferences) {
     fun setVolume(v: Float) = prefs.edit().putFloat("sfx_volume", v.coerceIn(0f, 1f)).apply()
     /** The forest and other places' background sound. */
     val ambientOn get() = flag("ambient_on")
+    /** The game's music (the iPhone's swift_music_on, swift_music_volume). */
+    val musicOn get() = flag("music_on")
+    val musicVolume get() = prefs.getFloat("music_volume", 0.7f)
     val ambientVolume get() = prefs.getFloat("ambient_volume", 0.6f)
     /** Lewis, the Hunting Grounds narrator. */
     val narratorVolume get() = prefs.getFloat("narrator_volume", 1f)

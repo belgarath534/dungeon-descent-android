@@ -2,6 +2,7 @@ package com.dungeon.descent.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,8 @@ fun MineScreen(game: GameModel, back: () -> Unit) {
                 InfoText("HP ${r.hp} of ${r.maxHp}. Carrying ${r.hand.size} of ${Mine.maxCarry}." +
                     if (r.hasChest) " Chest: ${r.chest.size} items." else "")
                 val e = r.enemy
+                val fighting = e != null
+                LaunchedEffect(fighting) { com.dungeon.descent.Music.track(if (fighting) "mine-combat" else "mine-explore") }
                 if (e != null) {
                     Heading("${e.icon} ${e.name}")
                     InfoText("HP ${e.hp} of ${e.maxHp}." + (e.special?.let { " $it" } ?: ""))

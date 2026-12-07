@@ -111,14 +111,14 @@ fun GuildsScreen(game: GameModel, back: () -> Unit) {
         page = p
         Sfx.named("sfx-select")
         when (p) {
-            "home" -> { g.closeChat(); if (say != null) { message = say; Speech.announce(say, 0.3) } else announceHome() }
+            "home" -> { g.closeChat(); com.dungeon.descent.Music.track("tavern"); if (say != null) { message = say; Speech.announce(say, 0.3) } else announceHome() }
             "browse", "rankings" -> {
                 Speech.announce(if (p == "browse") "Find a Guild. Loading guilds." else "Guild Rankings. Loading.", 0.3)
                 loadList(p)
             }
             "create" -> Speech.announce("Create a Guild. Type a name, then Create Guild.", 0.3)
             "chat" -> { g.openChat(game); Speech.announce("Guild Chat. New messages are read out as they arrive.", 0.3) }
-            "boss" -> { week = Guilds.week(); loadBoss(true) }
+            "boss" -> { week = Guilds.week(); com.dungeon.descent.Music.track("boss"); loadBoss(true) }
             "members" -> Speech.announce("Members. ${g.mine?.members?.size ?: 0} of ${Guilds.maxMembers}.", 0.3)
             "manage" -> { descDraft = g.mine?.desc ?: ""; Speech.announce("Manage Guild.", 0.3) }
         }

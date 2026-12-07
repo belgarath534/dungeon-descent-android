@@ -18,4 +18,5 @@ dependencyResolutionManagement {
 rootProject.name = "DungeonDescent"
 // core: the game's rules in plain Kotlin (a port of the iPhone's DungeonCore),
 // tested on any computer. app: the Android screens.
-include(":core", ":app")
+// music: the game's music, an install-time asset pack (Google Play).
+include(":core", ":app", ":music")

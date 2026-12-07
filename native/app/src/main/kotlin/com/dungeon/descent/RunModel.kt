@@ -504,7 +504,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                     finish(Phase.exploring, "$said Impossible: no merchant on floors 4 to 6.")
                 }
                 out.openShop -> {
-                    shop = Inventory.shopStock(r, d)
+                    shop = withMusicPlayer(Inventory.shopStock(r, d), r)
                     finish(Phase.shopping, "$said You have ${r.gold} gold.")
                 }
                 else -> finishQuietRoom(said + questFound(r, out.item, out.gold))
@@ -677,6 +677,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             }
         }
         out.stat?.let { achievements.increment(it); achievements.check() }
+        out.music?.let { playOnce(it) }
         if (r.level > levelBefore) leveledUp(r)
         if (out.playerDied) { playerDied("a mimic", out.message); return }
         out.enemy?.let { enemy ->
@@ -1277,6 +1278,62 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             else "Entering $dungeon. Your character carries all their strength forward.")
     }
 
+    // MARK: Music (playMusic)
+
+    /** The Music Player item, open over the dungeon. */
+    var musicPlayerOpen by mutableStateOf(false); private set
+
+    fun closeMusicPlayer() {
+        musicPlayerOpen = false
+        Speech.announce("Music Player closed. Returning to dungeon.")
+    }
+
+    /** openShop: a Music Player for 50 gold until you've owned one. */
+    private fun withMusicPlayer(stock: List<Inventory.ShopItem>, r: Run): List<Inventory.ShopItem> {
+        val owned = game.store.getItem("dd_mp_owned") == "1" || r.inventory.any { it.type == "music-player" } ||
+            game.globalInventory.items.any { it.type == "music-player" }
+        if (owned) return stock
+        val mp = Item(name = "Music Player", icon = "🎵", type = "music-player",
+            desc = "Opens the music player from your inventory mid-dungeon. Never fight in silence again.", cost = 50)
+        return stock + Inventory.ShopItem(stock.size, mp)
+    }
+
+    /** A track that plays a few seconds over the run's own (the music box's melody). */
+    var musicOverride by mutableStateOf<String?>(null); private set
+
+    private fun playOnce(track: String) {
+        musicOverride = track
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (musicOverride == track) musicOverride = null }, 5_000)
+    }
+
+    /**
+     * The music for where the run is: exploration, battle or boss music, the
+     * hunters' themes, the clock. "" is silence (the Silent One), null keeps
+     * whatever is playing.
+     */
+    val musicTrack: String? get() {
+        val r = run
+        musicOverride?.let { return it }
+        if (showingHome) return "home"
+        if (r.conductor != null) return ""
+        if (r.stalker != null) return "shadow-stalker"
+        r.hunter?.let { if (it.dist <= 3 && !r.inCombat) return "hunter-theme" }
+        val e = r.enemy
+        if (e != null && r.inCombat) return when {
+            NewFoes.isSilent(e) -> ""
+            clockTicking -> "time-descender"
+            e.name == "The Hunter" -> "battle"
+            e.isBoss -> Soundtrack.bossTrack(r.dungeon, r.bossPhase)
+            else -> CommunityEnemies.music(e) ?: Soundtrack.battleTrack(r.dungeon)
+        }
+        if (phase == Phase.victory || phase == Phase.defeat) return null
+        return CommunityDungeons.music(r) ?: Soundtrack.exploreTrack(r.dungeon, r.floor)
+    }
+
+    /** The dungeon's ambience; none while the Shadow Stalker hunts or the Conductor plays. */
+    val ambientKey: String? get() = if (run.stalker != null || run.conductor != null || phase == Phase.defeat) null
+        else Soundtrack.ambientKey(run.dungeon, run.difficulty)
+
     /** showMusicBoxTutorial: the first Music Box fight explains itself first. */
     var musicBoxTutorial by mutableStateOf(false); private set
 
@@ -1419,7 +1476,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (item.type == "spell-scroll") { readScroll(index); return }
         if (item.type == "gamblers-spirit") { startGamble(index); return }
         if (item.type == "music-player") {
-            Speech.announce("The Music Player comes to Android with the game's music.")
+            musicPlayerOpen = true
+            Speech.announce("Music Player open. Select a track to play. Back to Dungeon returns to your run.", 0.3)
             return
         }
         val isReveal = item.id == "scroll-reveal"
@@ -1531,7 +1589,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (threeD) Spatial.descent()
         val floor = r.floor
         game.updateCharacter(characterIndex) { it.floor = maxOf(it.floor, floor) }
-        shop = Inventory.shopStock(r, d)
+        shop = withMusicPlayer(Inventory.shopStock(r, d), r)
         roomTitle = Rooms.floorName(floor, r.dungeon)
         add("You descend to floor $floor: $roomTitle.")
         achievements.record(GameEvent.FloorReached(floor))
@@ -1584,6 +1642,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         list[i] = entry
         shop = list
         add(out.message)
+        if (out.used && entry.item.type == "music-player") {
+            game.globalInventory.add(entry.item.copy(cost = null))
+            game.store.setItem("dd_mp_owned", "1")
+        }
         if (out.used && run.spirit == "market-sprite") {
             game.updateCharacter(characterIndex) { it.extra["marketSpriteUsed"] = JsonPrimitive(true) }
         }
@@ -1599,7 +1661,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         run.gold -= Inventory.refreshCost
-        shop = Inventory.shopStock(run, dice)
+        shop = withMusicPlayer(Inventory.shopStock(run, dice), run)
         persist()
         bump()
         Speech.announce("Shop refreshed. New items available. You have ${run.gold} gold remaining.")

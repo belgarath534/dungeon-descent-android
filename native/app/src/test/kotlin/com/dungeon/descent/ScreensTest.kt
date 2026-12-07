@@ -795,6 +795,17 @@ class ScreensTest {
         GuildStore.reset()
     }
 
+    @Test fun theMusicPlayerInTheChronicles() {
+        rule.onNodeWithContentDescription("Chronicles", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Music").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Music player")
+        rule.onNodeWithContentDescription("Play selected track").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Next track").performScrollTo().performClick()
+        org.junit.Assert.assertTrue(Music.playerActive)
+        rule.onNodeWithContentDescription("Stop music").performScrollTo().performClick()
+        org.junit.Assert.assertFalse(Music.playerActive)
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")

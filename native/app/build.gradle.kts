@@ -5,6 +5,8 @@ plugins {
 
 android {
     namespace = "com.dungeon.descent"
+    // The music, downloaded by Google Play with the app (music/build.gradle.kts).
+    assetPacks += listOf(":music")
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

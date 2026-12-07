@@ -38,6 +38,7 @@ fun RaidScreen(game: GameModel, back: () -> Unit) {
 
     fun finish(r: Raid) {
         if (r.won) {
+            com.dungeon.descent.Music.track("raid-victory")
             Sfx.play(R.raw.sfx_victory)
             val t = RaidSave.recordWin(game.store, r.gold)
             tier = t
