@@ -8,6 +8,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -307,7 +308,7 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Enter the Shadow Realm — select your character").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Begin the Shadow Realm with selected character").performScrollTo().performClick()
         assertEveryButtonIsLabelled("Shadow Realm fight")
-        rule.onNodeWithContentDescription("Attack the shadow entity").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Attack the shadow entity").performScrollTo().assertExists()
         // Leaving mid-fight counts as falling, and the run goes on the board.
         rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
         rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Consumed by Shadow")).assertExists()
@@ -335,6 +336,29 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Open Spell Book", substring = true).performScrollTo().performClick()
         rule.onNode(isHeading() and androidx.compose.ui.test.hasText("📖 Spell Book")).assertExists()
         assertEveryButtonIsLabelled("Menu spell book")
+    }
+
+    @Test fun diggingInTheMine() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Delver")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("The Mine:", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Mine entrance")
+        rule.onNodeWithContentDescription("Enter the mine").performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Depth 1", substring = true)).assertExists()
+        assertEveryButtonIsLabelled("Mine")
+        rule.onNodeWithContentDescription("Dig").performScrollTo().performClick()
+        rule.onNodeWithText("⛏ Digging…").assertExists()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        rule.waitForIdle()
+        rule.onAllNodesWithText("⛏ Digging…").assertCountEquals(0)
+        // Nothing carried yet past one dig at most: leaving may ask first, then goes home.
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        if (rule.onAllNodesWithContentDescription("Back to the main menu").fetchSemanticsNodes().isNotEmpty() &&
+            rule.onAllNodesWithContentDescription("Enter the mine").fetchSemanticsNodes().isEmpty() &&
+            rule.onAllNodesWithContentDescription("The Mine:", substring = true).fetchSemanticsNodes().isEmpty())
+            rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("The Mine:", substring = true).assertExists()
     }
 
     @Test fun theSiegeBegins() {

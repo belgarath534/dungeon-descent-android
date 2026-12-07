@@ -119,6 +119,7 @@ class MainActivity : ComponentActivity() {
                                 "character" -> com.dungeon.descent.ui.CharacterScreen(game, back)
                                 "events" -> com.dungeon.descent.ui.EventsScreen(back)
                                 "siege" -> com.dungeon.descent.ui.SiegeScreen(game, back)
+                                "mine" -> com.dungeon.descent.ui.MineScreen(game, back)
                                 "arcane" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = false)
                                 "spellbook" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = true)
                                 "sanctum" -> com.dungeon.descent.ui.SanctumScreen(game, back)

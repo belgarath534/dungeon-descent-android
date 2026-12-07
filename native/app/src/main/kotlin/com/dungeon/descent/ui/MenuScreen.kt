@@ -93,6 +93,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         if (com.dungeon.descent.core.ShadowRealm.unlocked(game.store))
             ActionButton("🌑 The Shadow Realm", { onPlace("shadowrealm") }, spoken = "The Shadow Realm: endless waves of shadow, a secret mode")
         ActionButton("🏰 The Siege", { onPlace("siege") }, spoken = "The Siege: defend your fortress through ten waves")
+        ActionButton("⛏ The Mine", { onPlace("mine") }, spoken = "The Mine: dig for gold, diamonds and gun parts, and surface to keep them")
         ActionButton("👑 Boss Rush", { onPlace("bossrush") }, spoken = "Boss Rush: nine bosses back to back for Mystery Coins")
         ActionButton("🔥 Challenges", { onPlace("challenges") }, spoken = "Challenges: the Gauntlet, the Daily Dungeon and the Weekly Ladder")
         ActionButton("📋 Bounty Board", { onPlace("bounty") }, spoken = "Bounty Board: daily bounties for gold and trophies")
