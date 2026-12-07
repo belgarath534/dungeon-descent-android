@@ -29,7 +29,7 @@ class RunBotTest {
         val problems = mutableListOf<String>()
         GameData.classes.forEachIndexed { n, info ->
             val game = GameModel(RuntimeEnvironment.getApplication())
-            val diff = if (n % 2 == 0) Difficulty.WANDERER else Difficulty.NIGHTMARE
+            val diff = listOf(Difficulty.WANDERER, Difficulty.NIGHTMARE, Difficulty.ENDLESS)[n % 3]
             val dungeon = GameData.dungeons[n % 2]
             val ch = PlayerCharacter.create("Bot$n", info.id, GameData.races[n % GameData.races.size].id,
                 GameData.professions[n % GameData.professions.size].id, dungeon, diff)
@@ -66,7 +66,7 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"

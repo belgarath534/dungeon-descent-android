@@ -16,7 +16,8 @@ import java.io.File
 import java.time.LocalDate
 
 /** App-wide state: the save, the wallet and the character list (GameModel.swift). */
-class GameModel(context: Context) {
+class GameModel(ctx: Context) {
+    val context: Context = ctx.applicationContext
     val store = AndroidStore(File(context.filesDir, "dd_store.json"))
     val wallet = Wallet(store)
     val achievements = AchievementBook(store, wallet)
@@ -170,6 +171,22 @@ class GameModel(context: Context) {
             "date" to JsonPrimitive("${d.year}-${d.monthValue}-${d.dayOfMonth}")))
         l["firstClears"] = JsonObject(fc)
         setJson("dd_legends", l)
+    }
+
+    /** Endless Descent: one per app, so the screen and the background worker share it. */
+    val afk by lazy { AFKModel(this) }
+
+    companion object {
+        @Volatile private var shared: GameModel? = null
+        /** The one GameModel of the app's process (the screens and AFKWorker use it). */
+        fun get(context: Context): GameModel =
+            shared ?: synchronized(this) { shared ?: GameModel(context).also { shared = it } }
+
+        /** Tests only: each test starts with a fresh app. */
+        internal fun forgetShared() {
+            shared?.afk?.stopTicking()
+            shared = null
+        }
     }
 }
 

@@ -25,7 +25,7 @@ import com.dungeon.descent.core.PlayerCharacter
 
 /** The character list: the first screen. */
 @Composable
-fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, onCreate: () -> Unit) {
+fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, onCreate: () -> Unit, onEndless: () -> Unit) {
     val chars = game.characters
     // Which characters have a run waiting: read once per change of the list, not every frame.
     val saved = remember(chars) { chars.indices.associateWith { game.savedRun(it) } }
@@ -36,6 +36,15 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         InfoText(
             "💰 ${game.gold}   💎 ${game.diamonds}   🔴 ${game.rubies}",
             spoken = "Wallet: ${game.gold} gold, ${game.diamonds} diamonds, ${game.rubies} rubies.",
+        )
+
+        val afk = game.afk.run?.takeIf { it.running }
+        @Suppress("UNUSED_VARIABLE") val v = game.afk.version
+        ActionButton(
+            if (afk != null) "⬇ Endless Descent: floor ${afk.floor}" else "⬇ Endless Descent",
+            onEndless,
+            spoken = if (afk != null) "Endless Descent, running. ${afk.charName} on floor ${afk.floor}, ${afk.hp} of ${afk.maxHp} HP."
+                else "Endless Descent, automatic combat that keeps going when you leave",
         )
 
         Heading("Your Characters")

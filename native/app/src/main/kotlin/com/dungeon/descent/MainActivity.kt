@@ -1,6 +1,12 @@
 package com.dungeon.descent
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -9,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.dungeon.descent.ui.CreateScreen
 import com.dungeon.descent.ui.DungeonScreen
+import com.dungeon.descent.ui.EndlessScreen
 import com.dungeon.descent.ui.MenuScreen
 
 /** Where the player is. One screen at a time, like the iOS app's NavigationStack root. */
@@ -24,20 +32,49 @@ sealed class Screen {
     data object Menu : Screen()
     data object Create : Screen()
     data class Dungeon(val index: Int, val resume: Boolean) : Screen()
+    data object Endless : Screen()
 }
 
 class MainActivity : ComponentActivity() {
     private lateinit var game: GameModel
     private var current: RunModel? = null
+    /** Set when a notification opens the app: go to Endless Descent. */
+    private val openEndless = mutableStateOf(false)
+    /** The run to start once the notification permission has been answered. */
+    private var pendingBeyond = false
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Speech.announce("Notifications are off. Endless Descent still runs; open the app to see how far you fell.", 1.0)
+        game.afk.begin(pendingBeyond)
+    }
+
+    /** Endless Descent asks for notifications the first time a run starts (Android 13+). */
+    private fun beginEndless(beyond: Boolean) {
+        pendingBeyond = beyond
+        val need = Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (need) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else game.afk.begin(beyond)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        game = GameModel(applicationContext)
+        game = GameModel.get(applicationContext)
+        openEndless.value = intent?.getBooleanExtra(OPEN_ENDLESS, false) == true
         Speech.attach(window.decorView)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
                     var screen by remember { mutableStateOf<Screen>(Screen.Menu) }
+                    // Opened from the Endless Descent notification.
+                    val fromNotification by openEndless
+                    LaunchedEffect(fromNotification) {
+                        if (fromNotification) {
+                            openEndless.value = false
+                            if (screen !is Screen.Dungeon) {
+                                screen = Screen.Endless
+                                game.afk.resume()
+                            }
+                        }
+                    }
                     fun go(to: Screen, spoken: String) {
                         screen = to
                         Speech.announce(spoken, 0.6)
@@ -47,11 +84,21 @@ class MainActivity : ComponentActivity() {
                             current = null
                             MenuScreen(game,
                                 onPlay = { i, resume -> screen = Screen.Dungeon(i, resume) },
-                                onCreate = { go(Screen.Create, "Forge your legend. Character creation.") })
+                                onCreate = { go(Screen.Create, "Forge your legend. Character creation.") },
+                                onEndless = {
+                                    screen = Screen.Endless
+                                    if (game.afk.isRunning) game.afk.resume()
+                                    else Speech.announce("Endless Descent. Choose your champion.", 0.6)
+                                })
                         }
                         Screen.Create -> {
                             BackHandler { go(Screen.Menu, "Character list.") }
                             CreateScreen(game) { screen = Screen.Menu }
+                        }
+                        Screen.Endless -> {
+                            val back = { if (game.afk.phase != AFKModel.Phase.running) game.afk.phase = AFKModel.Phase.setup; go(Screen.Menu, "Character list.") }
+                            BackHandler { back() }
+                            EndlessScreen(game, onBegin = ::beginEndless, onBack = back)
                         }
                         is Screen.Dungeon -> key(s) {
                             val model = remember { RunModel(game, s.index, s.resume).also { current = it } }
@@ -69,10 +116,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        game.afk.inForeground = true
+        game.afk.catchUp()
+        game.afk.startTicking()
+    }
+
     /** Leaving the app (home button, a call, the app switcher) saves the run and the store to disk. */
     override fun onPause() {
         super.onPause()
+        game.afk.inForeground = false
+        game.afk.stopTicking()
         current?.fleeDungeon()
         game.saveNow()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(OPEN_ENDLESS, false)) openEndless.value = true
+    }
+
+    companion object {
+        const val OPEN_ENDLESS = "open_endless"
     }
 }

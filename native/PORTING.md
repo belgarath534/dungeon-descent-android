@@ -76,6 +76,13 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    with Robolectric: a bot plays every class three times through the app's
    RunModel, and a screen test creates a character through the screens and
    checks every button has something for TalkBack to say.
+   Endless Descent: the setup, the running run (stances, potions, the log),
+   skill choice, the summary with stat points, the Descent Shop with Daily
+   Deals, and the Spire Beyond. It keeps going with the app closed: a
+   background job about every 15 minutes, and a catch-up when opened. Its
+   notification is a Live Update on Android 16 (a status bar chip and a
+   progress bar to the next boss) and an ongoing notification before that;
+   big moments alert once when the app isn't open. Rivals wait for Firebase.
    Next: the special modes (stalker, conductor, Hunter Mode, 3D, riddles,
    rhythm, boss timer, spells, guns, Home, the Blacksmith), settings, and
    the main menu's other places (Graveyard, Bestiary, shops).

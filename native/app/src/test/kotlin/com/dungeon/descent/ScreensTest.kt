@@ -15,7 +15,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import org.junit.Assert.assertTrue
+import org.junit.rules.ExternalResource
 import org.junit.Rule
+import androidx.work.testing.WorkManagerTestInitHelper
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,7 +29,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class ScreensTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    /** Before the app opens: a fresh shared GameModel, the work scheduler, and notifications allowed. */
+    @get:Rule(order = 0) val fresh = object : ExternalResource() {
+        override fun before() {
+            val app = RuntimeEnvironment.getApplication()
+            GameModel.forgetShared()
+            WorkManagerTestInitHelper.initializeTestWorkManager(app)
+            shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
+
 
     /** Every button TalkBack can reach says something. */
     private fun assertEveryButtonIsLabelled(where: String) {
@@ -66,6 +80,26 @@ class ScreensTest {
         }
         rule.onNodeWithContentDescription("Open inventory", substring = true).performScrollTo().performClick()
         assertEveryButtonIsLabelled("Inventory")
+    }
+
+    @Test fun endlessDescentStartsFromTheMenu() {
+        // Make a character first, through the screens.
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Idler")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Endless Descent", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Endless Descent")).assertExists()
+        assertEveryButtonIsLabelled("Endless Descent setup")
+        rule.onNodeWithContentDescription("Begin Endless Descent AFK mode").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Floor", substring = true)).assertExists()
+        rule.onNodeWithContentDescription("Use health potion", substring = true).assertExists()
+        assertEveryButtonIsLabelled("Endless Descent running")
+        rule.onNodeWithContentDescription("End the run", substring = true).performScrollTo().performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEveryButtonIsLabelled("Endless Descent end")
     }
 
     private fun clickFirstOf(c: SemanticsNodeInteractionCollection) {
