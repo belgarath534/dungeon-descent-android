@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import org.junit.Assert.assertTrue
+import com.dungeon.descent.core.CommunityEnemies
 import org.junit.rules.ExternalResource
 import org.junit.Rule
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -678,6 +679,47 @@ class ScreensTest {
         assertTrue("a play is counted", tree.get("pvp_rooms/$id/plays") == 1L)
         val run = game.savedRun(0)
         assertTrue("the run is in the community dungeon: ${run?.communityDungeon}", run?.communityDungeon?.id == id)
+    }
+
+    @Test fun communityEnemiesInTheBestiaryAndTheCreator() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val cloud = MemoryCloud()
+        game.cloud = cloud
+        CommunityEnemyStore.reset()
+        for ((n, who) in listOf("Gloomfang" to "Wren", "Rotjaw" to "Moss"))
+            cloud.add(CommunityEnemyStore.collection, mapOf("name" to n, "desc" to "", "type" to "common", "dungeon" to "all",
+                "creator" to who, "icon" to "🐺", "hp" to 30L, "atk" to 6L, "def" to 2L, "kills" to 3L, "approved" to true))
+        rule.onNodeWithContentDescription("Bestiary", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Community").performClick()
+        assertEveryButtonIsLabelled("Community bestiary")
+        rule.onNodeWithContentDescription("Gloomfang, created by Wren, 3 kills.", substring = true).performScrollTo().assertExists()
+
+        // Report hides it here; blocking hides everything its maker made.
+        rule.onNodeWithContentDescription("Report enemy by Wren").performScrollTo().performClick()
+        rule.onNodeWithText("Send report").performClick()
+        rule.onAllNodesWithContentDescription("Gloomfang, created by Wren", substring = true).assertCountEquals(0)
+        assertTrue(CommunityEnemies.pool.none { it.name == "Gloomfang" })
+        rule.onNodeWithContentDescription("Block Moss").performScrollTo().performClick()
+        rule.onNode(androidx.compose.ui.test.hasText("Block") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        rule.onNodeWithText("No community enemies to show.").performScrollTo().assertExists()
+
+        // My Enemies needs an account.
+        rule.onNodeWithContentDescription("My enemies", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Sign in (Settings, Account) to edit your enemies", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Back to community enemies").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Create your own community enemy").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Enemy Creator")
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Enemy name", substring = true)).performTextInput("The Hollow Watcher")
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Your creator name", substring = true)).performTextInput("Leo")
+        rule.onNodeWithContentDescription("Submit your enemy to the community pool").performScrollTo().performClick()
+        rule.onNodeWithText("Please add a description.").performScrollTo().assertExists()
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Enemy description", substring = true)).performTextInput("It watches from the dark")
+        rule.onNodeWithContentDescription("Submit your enemy to the community pool").performScrollTo().performClick()
+        rule.onNodeWithText("I agree").performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Enemy Unleashed.")).performScrollTo().assertExists()
+        val made = cloud.lists[CommunityEnemyStore.collection]!!.last().second
+        assertTrue("sent with its maker: $made", made["name"] == "The Hollow Watcher" && made["creator"] == "Leo" && made["ownerUid"] != null && made["approved"] == true)
     }
 
     @Test fun theSiegeBegins() {

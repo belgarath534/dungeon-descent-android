@@ -128,7 +128,8 @@ class MainActivity : ComponentActivity() {
                             BackHandler { back() }
                             when (s.id) {
                                 "graveyard" -> com.dungeon.descent.ui.GraveyardScreen(game, back)
-                                "bestiary" -> com.dungeon.descent.ui.BestiaryScreen(game, back)
+                                "bestiary" -> com.dungeon.descent.ui.BestiaryScreen(game, back) { screen = Screen.Place("enemycreator") }
+                                "enemycreator" -> com.dungeon.descent.ui.EnemyCreatorScreen(game, back)
                                 "help" -> com.dungeon.descent.ui.HelpScreen(back)
                                 "credits" -> com.dungeon.descent.ui.CreditsScreen(back)
                                 "whatsnew" -> com.dungeon.descent.ui.WhatsNewScreen(back)
@@ -147,7 +148,7 @@ class MainActivity : ComponentActivity() {
                                 "voidreaper" -> com.dungeon.descent.ui.VoidReaperScreen(game, back)
                                 "raid" -> com.dungeon.descent.ui.RaidScreen(game, back)
                                 "obituary" -> com.dungeon.descent.ui.ObituaryScreen(game, back)
-                                "community" -> com.dungeon.descent.ui.CommunityDungeonsScreen(game, back, { i -> screen = Screen.Dungeon(i, false) })
+                                "community" -> com.dungeon.descent.ui.CommunityDungeonsScreen(game, back, { i -> screen = Screen.Dungeon(i, false) }) { screen = Screen.Place("enemycreator") }
                                 "pvp" -> com.dungeon.descent.ui.PvPScreen(game, back)
                                 "account" -> com.dungeon.descent.ui.AccountScreen(game, back)
                                 "worldboss" -> com.dungeon.descent.ui.WorldBossScreen(game, back)

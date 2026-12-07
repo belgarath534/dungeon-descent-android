@@ -109,14 +109,18 @@ private val filters = listOf(
 )
 
 @Composable
-fun BestiaryScreen(game: GameModel, back: () -> Unit) {
+fun BestiaryScreen(game: GameModel, back: () -> Unit, createEnemy: () -> Unit = {}) {
     var tab by remember { mutableStateOf("enemies") }
     Place("📖 The Bestiary", back) {
-        ChoiceGroup(listOf(Choice("enemies", "Enemies"), Choice("spirits", "Spirits")), tab) {
+        ChoiceGroup(listOf(Choice("enemies", "Enemies"), Choice("spirits", "Spirits"), Choice("community", "Community")), tab) {
             tab = it
             if (it == "enemies") Speech.announce("Enemies.")
         }
-        if (tab == "spirits") SpiritBestiary(game) else EnemyBestiary(game)
+        when (tab) {
+            "spirits" -> SpiritBestiary(game)
+            "community" -> CommunityBestiary(game, createEnemy)
+            else -> EnemyBestiary(game)
+        }
     }
 }
 
