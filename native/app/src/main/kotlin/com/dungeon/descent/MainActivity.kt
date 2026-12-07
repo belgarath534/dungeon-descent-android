@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
                                     com.dungeon.descent.ui.ChatScreen(chat, back)
                                 }
                                 "voidreaper" -> com.dungeon.descent.ui.VoidReaperScreen(game, back)
+                                "raid" -> com.dungeon.descent.ui.RaidScreen(game, back)
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->
                                     val endless = { screen = Screen.Endless; if (game.afk.isRunning) game.afk.resume() }

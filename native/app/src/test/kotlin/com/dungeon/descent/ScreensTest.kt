@@ -505,6 +505,23 @@ class ScreensTest {
         assertTrue("paid once", game.wallet.gold == gold + com.dungeon.descent.core.VoidReaper.goldReward)
     }
 
+    @Test fun theDailyRaid() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Raider")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Daily Raid:", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Raid")
+        rule.onNodeWithText("💀 Hard (+50% gold)").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Begin today's raid").performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Wave 1 of 5")).assertExists()
+        assertEveryButtonIsLabelled("Raid fight")
+        repeat(3) {
+            if (rule.onAllNodesWithContentDescription("Attack current enemy").fetchSemanticsNodes().isNotEmpty())
+                rule.onNodeWithContentDescription("Attack current enemy").performScrollTo().performClick()
+        }
+        rule.onAllNodesWithText("Combat log").onFirst().assertExists()
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")

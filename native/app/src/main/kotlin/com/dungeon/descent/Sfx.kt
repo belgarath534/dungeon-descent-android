@@ -69,6 +69,14 @@ object Sfx {
         try { p.start() } catch (_: Exception) { p.release() }
     }
 
+    /** A sound by its iOS and web name ("sfx-heavy-hit"); one Android doesn't have is skipped. */
+    @android.annotation.SuppressLint("DiscouragedApi")
+    fun named(name: String, volume: Float = 1f) {
+        val c = app ?: return
+        val id = c.resources.getIdentifier(name.replace('-', '_'), "raw", c.packageName)
+        if (id != 0) play(id, volume)
+    }
+
     /** One sound on repeat (the stalker's growl). */
     private var loop: MediaPlayer? = null
 
