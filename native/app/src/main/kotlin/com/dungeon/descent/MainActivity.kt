@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
                                 "coinshop" -> com.dungeon.descent.ui.CoinShopScreen(game, back)
                                 "quests" -> com.dungeon.descent.ui.QuestsScreen(game, back)
                                 "records" -> com.dungeon.descent.ui.RecordsScreen(game, back)
+                                "codex" -> com.dungeon.descent.ui.CodexScreen(game, back)
                                 "blacksmith" -> {
                                     val smith = remember { BlacksmithModel.menu(game) }
                                     com.dungeon.descent.ui.BlacksmithScreen(smith) { game.refresh(); back() }

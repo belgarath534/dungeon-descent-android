@@ -550,8 +550,8 @@ private fun Victory(model: RunModel, onLeave: () -> Unit) {
         }
         return
     }
-    Heading("Victory")
-    InfoText("You have conquered ${model.run.dungeon}.")
+    Heading("👑 Dungeon Cleared")
+    RunSummary(model, victory = true)
     if (model.canContinueJourney) ActionButton("Continue your journey", model::continueJourney, primary = true)
     if (list.size > 1) ActionButton("🗺 Choose a Dungeon", {
         choosing = true
@@ -561,11 +561,27 @@ private fun Victory(model: RunModel, onLeave: () -> Unit) {
     ActionButton("Return to characters", onLeave)
 }
 
+/** The run summary (RunSummaryView): the closing line, the run's numbers and its skills. */
+@Composable
+private fun RunSummary(model: RunModel, victory: Boolean) {
+    val r = model.run
+    val t = model.elapsed
+    InfoText("${r.name} · ${r.race} ${r.cls} · ${r.difficulty.id} · ${r.dungeon}")
+    InfoText(if (victory) com.dungeon.descent.core.UIText.shared.closingLine(r.dungeon, r.cls)
+        else "The dungeon claimed you on floor ${r.floor}. It will not forget your name. Neither should you.", color = Gold)
+    InfoText("Enemies slain: ${r.kills}. Floor reached: ${r.floor}. Level ${r.level}. Gold: ${r.gold}. Time: ${t / 60} minutes ${t % 60} seconds." +
+        (if (r.bestHit > 0) " Best hit: ${r.bestHit}." else "") + (if (r.potionsUsed > 0) " Potions used: ${r.potionsUsed}." else ""))
+    val skills = Skills.unlocked(r)
+    if (skills.isNotEmpty()) InfoText("Skills: " + skills.joinToString(", ") { it.name } + ".", color = Dim)
+}
+
 @Composable
 private fun Defeat(model: RunModel, onLeave: () -> Unit) {
     val r = model.run
-    Heading("Defeated")
-    InfoText("${r.name} was slain by ${model.killer} on floor ${r.floor}. ${r.kills} enemies slain.", color = Danger)
+    Heading("💀 The Dark Claims You")
+    if (model.deathLine.isNotEmpty()) InfoText(model.deathLine, color = Danger)
+    InfoText("${r.name} was slain by ${model.killer} on floor ${r.floor}.", color = Danger)
+    RunSummary(model, victory = false)
     if (model.characterGone) InfoText("Hardcore: this character is gone forever.", color = Danger)
     ActionButton("Return to characters", onLeave, primary = true)
 }

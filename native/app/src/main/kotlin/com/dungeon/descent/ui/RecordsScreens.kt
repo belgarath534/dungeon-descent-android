@@ -219,3 +219,45 @@ fun RecordsScreen(game: GameModel, back: () -> Unit) {
         }
     }
 }
+
+/** The Codex (CodexView.swift): world lore, enemy lore and artifacts, each unlocked by something done in the game. */
+@Composable
+fun CodexScreen(game: GameModel, back: () -> Unit) {
+    val codex = com.dungeon.descent.core.UIText.shared.codex
+    var tab by remember { mutableStateOf("world") }
+    val kills = remember { game.bestiaryKills }
+    fun stat(k: String) = game.achievements.stat(k)
+    fun n(k: String) = com.dungeon.descent.core.jsParseInt(game.store.getItem(k)) ?: 0
+    fun open(id: String): Boolean = when (id) {
+        "codex-w-crypt" -> stat("dungeonClears") >= 1 || (kills["crypt-skeleton"] ?: 0) >= 1
+        "codex-w-ashbound" -> (kills["ash-cinder-hound"] ?: 0) >= 1 || stat("ashComplete") >= 1
+        "codex-w-frosthold" -> (kills["frost-ice-wraith"] ?: 0) >= 1 || stat("frostComplete") >= 1
+        "codex-w-hollow" -> (kills["hollow-grief-shade"] ?: 0) >= 1 || stat("hollowComplete") >= 1
+        "codex-w-mine" -> stat("mineMaxDepth") >= 5
+        "codex-w-spire" -> stat("spireFloor") >= 10
+        "codex-w-dddi" -> n("dd_stories_read") >= 3 || stat("storiesRead") >= 3
+        "codex-w-void" -> n("dd_void_fragments") >= 5
+        "codex-e-skeletons" -> (kills["crypt-skeleton"] ?: 0) >= 10
+        "codex-e-void-wraith" -> (kills["void-wraith"] ?: 0) >= 1
+        "codex-e-mine-bosses" -> stat("mineMaxDepth") >= 10
+        "codex-a-music-box" -> game.globalInventory.items.any { it.name == "Music Box" || it.type == "music-box" }
+        "codex-a-void-fragments" -> n("dd_void_fragments") >= 1
+        "codex-a-guns" -> runCatching { (GameJson.parseToJsonElement(game.store.getItem("dd_owned_guns") ?: "[]") as JsonArray).isNotEmpty() }.getOrDefault(false)
+        else -> false
+    }
+    val all = codex?.let { it.world + it.enemy + it.artifacts } ?: emptyList()
+    val unlocked = all.count { open(it.id) }
+    LaunchedEffect(Unit) { Speech.announce("The Codex. $unlocked of ${all.size} entries unlocked.", 0.6) }
+    Place("📚 The Codex", back) {
+        InfoText("Knowledge earned through descent. Lore unlocked through experience.", color = Dim)
+        InfoText("$unlocked of ${all.size} entries unlocked (${if (all.isEmpty()) 0 else com.dungeon.descent.core.jsRound(unlocked * 100.0 / all.size)}%).")
+        ChoiceGroup(listOf(Choice("world", "📖 World Lore"), Choice("enemy", "💀 Enemy Lore"), Choice("artifacts", "⚗️ Artifacts")), tab) { tab = it }
+        val entries = when (tab) { "world" -> codex?.world; "enemy" -> codex?.enemy; else -> codex?.artifacts } ?: emptyList()
+        for (e in entries) {
+            if (open(e.id)) {
+                Heading("${e.icon} ${e.title}")
+                InfoText(e.body)
+            } else InfoText("🔒 ${e.unlockHint}", spoken = "Locked entry. ${e.unlockHint}", color = Dim)
+        }
+    }
+}

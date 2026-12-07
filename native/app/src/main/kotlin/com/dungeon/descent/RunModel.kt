@@ -40,6 +40,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     var bossRetry by mutableStateOf<BossRetryOffer?>(null); private set
     var characterGone by mutableStateOf(false); private set
     var killer by mutableStateOf(""); private set
+    /** getDeathCinematicLine: what the dungeon says over your body. */
+    var deathLine by mutableStateOf(""); private set
 
     data class BossRetryOffer(val penalty: Int, val boss: String, val killedBy: String, val spoken: String)
 
@@ -240,6 +242,9 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     /** The True Ending is over: back to the menu (the screen does the leaving). */
     fun closeTrueEnding() { trueEnding = false }
+
+    /** Seconds since the run began, for the summary. */
+    val elapsed: Int get() = maxOf(0, (System.currentTimeMillis() / 1000.0 - run.startedAt).toInt())
 
     val isBossFloor get() = run.floor >= Challenges.bossFloor(run) && run.difficulty != Difficulty.ENDLESS
     val isChallenge get() = run.gauntletStage != null || run.dailyKey != null || run.weeklyKey != null || run.communityDungeon != null
@@ -1109,6 +1114,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add("✨ Skill Orbs created from ${r.name}'s upgraded skills. Use them at your Home with a new ${r.cls}.")
         }
         killer = killedBy
+        deathLine = UIText.shared.deathLine(killedBy, r.floor, r.dungeon, dice)
+        add("💀 $deathLine")
         if (r.hardcore) {
             phase = Phase.defeat
             game.deleteCharacter(characterIndex)
@@ -1116,7 +1123,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             val msg = "💀 HARDCORE — ${r.name} has fallen. This character is gone forever. There are no second chances in Hardcore Mode."
             add(msg)
             bump()
-            Speech.announce("$spoken $msg" + if (penalty.isEmpty()) "" else " $penalty", 0.6)
+            Speech.announce("$spoken $deathLine $msg" + if (penalty.isEmpty()) "" else " $penalty", 0.6)
             return
         }
         phase = Phase.defeat
@@ -1132,7 +1139,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         game.clearRun(characterIndex)
         bump()
         Speech.announce("$spoken " + (if (penalty.isEmpty()) "" else "$penalty ") +
-            "${r.name}, ${r.race} ${r.cls}. Slain by $killedBy on floor ${r.floor}. Defeated. ${r.kills} enemies slain.", 0.6)
+            "$deathLine ${r.name}, ${r.race} ${r.cls}. Slain by $killedBy on floor ${r.floor}. Defeated. ${r.kills} enemies slain.", 0.6)
     }
 
     private fun victory(spoken: String) {
