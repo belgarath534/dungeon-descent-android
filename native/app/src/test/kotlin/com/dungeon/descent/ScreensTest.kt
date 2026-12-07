@@ -183,6 +183,19 @@ class ScreensTest {
             }
             rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
         }
+        rule.onNodeWithContentDescription("Quests and achievements", substring = true).performScrollTo().performClick()
+        for (t in listOf("Achievements", "Quests", "Daily Challenge")) {
+            rule.onAllNodesWithText(t).onFirst().performScrollTo().performClick()
+            assertEveryButtonIsLabelled("Quests, $t")
+        }
+        rule.onNodeWithContentDescription("Register for today's Daily Challenge").performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Hall of Records", substring = true).performScrollTo().performClick()
+        for (t in listOf("🏅 Milestones", "👑 Legends", "📊 Stats")) {
+            rule.onNodeWithText(t).performScrollTo().performClick()
+            assertEveryButtonIsLabelled("Records, $t")
+        }
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Mystery Coin Shop", substring = true).performScrollTo().performClick()
         for (section in listOf("Dungeon Runs", "Endless", "Mastery", "Daily Deals")) {
             rule.onAllNodesWithText(section).onFirst().performScrollTo().performClick()

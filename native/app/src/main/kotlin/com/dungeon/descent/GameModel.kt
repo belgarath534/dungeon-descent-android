@@ -128,14 +128,21 @@ class GameModel(ctx: Context) {
 
     // Permanent rewards
 
-    private fun jsonObject(key: String): Map<String, kotlinx.serialization.json.JsonElement> =
+    fun jsonObject(key: String): Map<String, kotlinx.serialization.json.JsonElement> =
         store.getItem(key)?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: emptyMap()
-    private fun setJson(key: String, value: Map<String, kotlinx.serialization.json.JsonElement>) =
+    fun setJson(key: String, value: Map<String, kotlinx.serialization.json.JsonElement>) =
         store.setItem(key, JsonObject(value).toString())
 
     /** "dd_milestone_effects": how many times each permanent effect was earned. */
     val milestoneEffects: Map<String, Int>
         get() = jsonObject("dd_milestone_effects").mapNotNull { (k, v) -> v.asNumber()?.let { k to it.toInt() } }.toMap()
+
+    /** "dd_milestone_effects": a permanent effect earned once more. */
+    fun addMilestoneEffect(effect: String) {
+        val fx = jsonObject("dd_milestone_effects").toMutableMap()
+        fx[effect] = JsonPrimitive((fx[effect].asNumber() ?: 0.0) + 1)
+        setJson("dd_milestone_effects", fx)
+    }
 
     /** Kills per bestiary entry ("dd_bestiary"), shared with the web version. */
     val bestiaryKills: Map<String, Int>
@@ -154,11 +161,7 @@ class GameModel(ctx: Context) {
         if (earned[id] != null) return null
         earned[id] = JsonPrimitive(true)
         setJson("dd_milestones", earned)
-        m.effect?.let { e ->
-            val fx = jsonObject("dd_milestone_effects").toMutableMap()
-            fx[e] = JsonPrimitive((fx[e].asNumber() ?: 0.0) + 1)
-            setJson("dd_milestone_effects", fx)
-        }
+        m.effect?.let { addMilestoneEffect(it) }
         return "Bestiary Milestone! ${id.replace("-", " ")} — ${m.reward}"
     }
 
