@@ -26,7 +26,7 @@ import com.dungeon.descent.core.PlayerCharacter
 /** The character list: the first screen. */
 @Composable
 fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, onCreate: () -> Unit, onEndless: () -> Unit,
-               onSettings: () -> Unit = {}) {
+               onSettings: () -> Unit = {}, onPlace: (String) -> Unit = {}) {
     val chars = game.characters
     // Which characters have a run waiting: read once per change of the list, not every frame.
     val saved = remember(chars) { chars.indices.associateWith { game.savedRun(it) } }
@@ -75,6 +75,12 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             enabled = !game.isRosterFull,
             primary = chars.isEmpty(),
         )
+        Heading("More")
+        ActionButton("📖 Bestiary", { onPlace("bestiary") }, spoken = "Bestiary: the creatures you have faced, and your spirits")
+        ActionButton("⚰️ Graveyard", { onPlace("graveyard") }, spoken = "Graveyard: characters you have deleted or lost")
+        ActionButton("❓ Help & Guide", { onPlace("help") }, spoken = "Help and guide")
+        ActionButton("📰 What's New", { onPlace("whatsnew") }, spoken = "What's new: patch notes")
+        ActionButton("📜 Credits", { onPlace("credits") }, spoken = "Credits")
         ActionButton("⚙ Settings", onSettings, spoken = "Settings: audio, accessibility, gameplay and 3D Mode")
     }
 

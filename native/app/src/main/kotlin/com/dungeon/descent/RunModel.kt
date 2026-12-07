@@ -785,6 +785,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add(reward.message)
             said += " " + reward.message
             achievements.record(GameEvent.EnemyKilled(e, r))
+            game.recordBestiaryKill(e.name)
             if (reward.levelsGained > 0) { levelUp = r.level; achievements.record(GameEvent.LevelReached(r.level)) }
             said += craftingDrops(e, r)
         }
@@ -865,6 +866,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         achievements.record(GameEvent.EnemyKilled(e, r))
         if (reward.gold > 0) achievements.trackGlobal("totalGold", reward.gold.toDouble())
         game.checkLegends(r)
+        game.recordBestiaryKill(e.name)?.let { milestone ->
+            Sfx.play(R.raw.sfx_unlock)
+            add("✦ $milestone")
+            dropLine += " $milestone"
+        }
         if (reward.levelsGained > 0) achievements.record(GameEvent.LevelReached(r.level))
         var said = "$spoken ${reward.message}$dropLine"
         HighScore.add("enemy_kills", 10, game.store)
@@ -928,6 +934,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             game.wallet.addGold(g)
             Progression.gainXP(r, xp)
             achievements.increment("chimeraKills")
+            game.recordBestiaryKill(if (corrupted) "The Corrupted Chimera" else "The Chimera")
             achievements.check()
             val line = "🐉 ${if (corrupted) "The Corrupted Chimera" else "The Chimera"} collapses. All parts destroyed. +$g gold and $xp XP."
             add(line); said += " $line"
@@ -1024,6 +1031,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             r.enemy?.takeIf { it.isDead }?.let { e ->
                 add("${e.name} falls with you.")
                 spoken += " ${e.name} falls with you."
+                game.recordBestiaryKill(e.name)
                 r.kills += 1
                 achievements.record(GameEvent.EnemyKilled(e, r))
             }

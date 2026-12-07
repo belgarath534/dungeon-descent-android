@@ -26,6 +26,11 @@ import kotlin.random.Random
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class RunBotTest {
+    /** Each test starts from an empty store: settings such as 3D Mode would carry over otherwise. */
+    @org.junit.Before fun freshStore() {
+        java.io.File(RuntimeEnvironment.getApplication().filesDir, "dd_store.json").delete()
+    }
+
     @Test fun everyClassCanPlayARun() {
         val problems = mutableListOf<String>()
         GameData.classes.forEachIndexed { n, info ->
@@ -239,6 +244,31 @@ class RunBotTest {
         assertTrue("the floor was walked in 3D (${m.phase}, step $steps)", m.phase == Phase.floorCleared)
         m.descend()
         assertTrue("the next floor has its own rooms", m.run.roomGraph != null && m.run.floor == 2)
+        // The store outlives the test: leave 3D Mode off for the others.
+        com.dungeon.descent.core.ThreeDMode.setOn(false, game.store)
+    }
+
+    @Test fun killsAreCountedInTheBestiary() {
+        val m = shadowRun("Hunter")
+        val r = m.run
+        var guard = 0
+        while (m.game.bestiaryKills.isEmpty() && guard++ < 200) {
+            r.hp = r.maxHp
+            r.conductor = null; r.stalker = null
+            when {
+                m.clockTicking -> ShadowLooper.idleMainLooper(6, TimeUnit.SECONDS)
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        val kills = m.game.bestiaryKills
+        assertTrue("a kill was counted (step $guard, kills ${r.kills}, store ${m.game.store.getItem("dd_bestiary")}, log ${m.log.take(5)})", kills.values.sum() >= 1)
+        assertTrue(kills.keys.all { id -> com.dungeon.descent.core.BestiaryData.shared.entries.any { it.id == id } })
     }
 
     @Test fun escapingTheDarknessSwallower() {

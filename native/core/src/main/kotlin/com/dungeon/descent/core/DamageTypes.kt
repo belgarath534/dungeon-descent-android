@@ -141,8 +141,8 @@ object DamageTypes {
         "Crypt of Malachar" to mapOf(DamageType.holy to weak),
     )
 
-    /** Creature types from the Bestiary (by enemy name), filled in by the app at launch. */
-    var creatureTypes: Map<String, String> = emptyMap()
+    /** Creature types from the Bestiary (by enemy name), from bestiary.json. */
+    var creatureTypes: Map<String, String> = BestiaryData.creatureTypes
 
     /** Everything one enemy is weak or strong to. */
     fun affinities(enemy: Enemy, dungeon: String): Affinities {

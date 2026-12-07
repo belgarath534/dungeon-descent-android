@@ -120,5 +120,10 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    further away, and pitched up ahead and down behind.
    Settings: sound effects (on, volume), the accessibility switches, class
    traits, run modifiers and 3D Mode.
-   Next: the main menu's other places (Graveyard, Bestiary, shops).
+   The Bestiary (enemies with filters and search, and spirits), the
+   Graveyard, Help, What's New and Credits. Kills now count in the Bestiary
+   with its milestones, and bestiary.json gives the damage rules their
+   creature types (beast, demon, spirit...), which Android was missing.
+   Next: the menu's other places (Quests, the Coin Shop, records, the menu
+   Blacksmith, the Spirit Builder, the modes).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

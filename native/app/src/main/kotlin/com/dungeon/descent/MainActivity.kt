@@ -34,6 +34,8 @@ sealed class Screen {
     data class Dungeon(val index: Int, val resume: Boolean) : Screen()
     data object Endless : Screen()
     data object Settings : Screen()
+    /** A main menu place: "graveyard", "bestiary", "help", "credits", "whatsnew". */
+    data class Place(val id: String) : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -90,6 +92,7 @@ class MainActivity : ComponentActivity() {
                                 onPlay = { i, resume -> screen = Screen.Dungeon(i, resume) },
                                 onCreate = { go(Screen.Create, "Forge your legend. Character creation.") },
                                 onSettings = { go(Screen.Settings, "Settings.") },
+                                onPlace = { screen = Screen.Place(it) },
                                 onEndless = {
                                     screen = Screen.Endless
                                     if (game.afk.isRunning) game.afk.resume()
@@ -99,6 +102,18 @@ class MainActivity : ComponentActivity() {
                         Screen.Create -> {
                             BackHandler { go(Screen.Menu, "Character list.") }
                             CreateScreen(game) { screen = Screen.Menu }
+                        }
+                        is Screen.Place -> {
+                            val back = { go(Screen.Menu, "Main menu.") }
+                            BackHandler { back() }
+                            when (s.id) {
+                                "graveyard" -> com.dungeon.descent.ui.GraveyardScreen(game, back)
+                                "bestiary" -> com.dungeon.descent.ui.BestiaryScreen(game, back)
+                                "help" -> com.dungeon.descent.ui.HelpScreen(back)
+                                "credits" -> com.dungeon.descent.ui.CreditsScreen(back)
+                                "whatsnew" -> com.dungeon.descent.ui.WhatsNewScreen(back)
+                                else -> back()
+                            }
                         }
                         Screen.Settings -> {
                             BackHandler { go(Screen.Menu, "Character list.") }

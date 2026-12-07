@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.SemanticsNodeInteractionCollection
 import org.junit.Assert.assertTrue
 import org.junit.rules.ExternalResource
@@ -160,6 +161,28 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Echo-location", substring = true).performScrollTo().performClick()
         rule.onNodeWithContentDescription("Audio map", substring = true).performScrollTo().performClick()
         assertEveryButtonIsLabelled("Dungeon in 3D Mode")
+    }
+
+    @Test fun theMenusOtherPlaces() {
+        // A character laid to rest, for the Graveyard.
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Brom")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Delete Brom").performScrollTo().performClick()
+        rule.onAllNodesWithText("Delete").onLast().performClick()
+
+        for ((button, heading) in listOf("Bestiary" to "📖 The Bestiary", "Graveyard" to "⚰️ The Graveyard",
+            "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
+            rule.onNodeWithContentDescription(button, substring = true).performScrollTo().performClick()
+            rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(heading)).onFirst().assertExists()
+            assertEveryButtonIsLabelled(heading)
+            if (button == "Graveyard") rule.onNode(isHeading() and androidx.compose.ui.test.hasText("⚰ Brom")).assertExists()
+            if (button == "Bestiary") {
+                rule.onNodeWithText("Spirits").performClick()
+                rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Starter Spirits")).assertExists()
+            }
+            rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        }
     }
 
     @Test fun endlessDescentStartsFromTheMenu() {

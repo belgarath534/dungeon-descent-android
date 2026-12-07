@@ -137,6 +137,31 @@ class GameModel(ctx: Context) {
     val milestoneEffects: Map<String, Int>
         get() = jsonObject("dd_milestone_effects").mapNotNull { (k, v) -> v.asNumber()?.let { k to it.toInt() } }.toMap()
 
+    /** Kills per bestiary entry ("dd_bestiary"), shared with the web version. */
+    val bestiaryKills: Map<String, Int>
+        get() = jsonObject("dd_bestiary").mapNotNull { (k, v) -> v.asNumber()?.let { k to it.toInt() } }.toMap()
+
+    /** recordKill(): only enemies with a bestiary entry count. The milestone line, when this kill earns one. */
+    fun recordBestiaryKill(enemyName: String): String? {
+        val b = BestiaryData.shared
+        val id = b.nameToId[enemyName] ?: return null
+        val k = bestiaryKills.toMutableMap()
+        k[id] = (k[id] ?: 0) + 1
+        setJson("dd_bestiary", k.mapValues { JsonPrimitive(it.value.toDouble()) })
+        val m = b.milestones[id] ?: return null
+        if ((k[id] ?: 0) < m.kills) return null
+        val earned = jsonObject("dd_milestones").toMutableMap()
+        if (earned[id] != null) return null
+        earned[id] = JsonPrimitive(true)
+        setJson("dd_milestones", earned)
+        m.effect?.let { e ->
+            val fx = jsonObject("dd_milestone_effects").toMutableMap()
+            fx[e] = JsonPrimitive((fx[e].asNumber() ?: 0.0) + 1)
+            setJson("dd_milestone_effects", fx)
+        }
+        return "Bestiary Milestone! ${id.replace("-", " ")} — ${m.reward}"
+    }
+
     val mysteryCoins get() = jsParseInt(store.getItem("dd_mystery_coins")) ?: 0
 
     fun addMysteryCoins(n: Int) {
