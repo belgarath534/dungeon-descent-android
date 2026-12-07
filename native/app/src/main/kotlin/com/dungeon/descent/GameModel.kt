@@ -70,6 +70,17 @@ class GameModel(ctx: Context) {
     fun saveNow() = store.writeNow()
     fun unlockedDungeons() = roster.unlockedDungeons()
 
+    /** Settings, Reset Everything (resetEverything on iOS): every save key and every setting. */
+    fun resetEverything() {
+        if (afkStarted) afk.forget()
+        for (k in store.snapshot().keys) if (k.startsWith("dd_")) store.removeItem(k)
+        settings.clear()
+        roster = CharacterRoster(store)
+        achievements.reload()
+        refresh()
+        saveNow()
+    }
+
     fun create(ch: PlayerCharacter): Boolean {
         val ok = roster.add(ch) != null
         refresh()
@@ -202,7 +213,8 @@ class GameModel(ctx: Context) {
     }
 
     /** Endless Descent: one per app, so the screen and the background worker share it. */
-    val afk by lazy { AFKModel(this) }
+    val afk by lazy { afkStarted = true; AFKModel(this) }
+    private var afkStarted = false
 
     companion object {
         @Volatile private var shared: GameModel? = null
@@ -232,4 +244,11 @@ class Settings(private val prefs: SharedPreferences) {
     val sfxOn get() = flag("sfx_on")
     val sfxVolume get() = prefs.getFloat("sfx_volume", 0.8f)
     fun setVolume(v: Float) = prefs.edit().putFloat("sfx_volume", v.coerceIn(0f, 1f)).apply()
+    /** The forest and other places' background sound. */
+    val ambientOn get() = flag("ambient_on")
+    val ambientVolume get() = prefs.getFloat("ambient_volume", 0.6f)
+    /** Lewis, the Hunting Grounds narrator. */
+    val narratorVolume get() = prefs.getFloat("narrator_volume", 1f)
+    fun setLevel(key: String, v: Float) = prefs.edit().putFloat(key, v.coerceIn(0f, 1f)).apply()
+    fun clear() = prefs.edit().clear().apply()
 }

@@ -28,9 +28,20 @@ object Sfx {
     @Volatile var on = true
     @Volatile var level = 0.8f
 
+    @Volatile var ambientOn = true
+    @Volatile var ambientLevel = 0.6f
+    @Volatile var narratorLevel = 1f
+
     fun apply(s: Settings) {
         on = s.sfxOn
         level = s.sfxVolume
+        ambientOn = s.ambientOn
+        ambientLevel = s.ambientVolume
+        narratorLevel = s.narratorVolume
+        // A change in Settings reaches the forest at once.
+        ambience?.let { a -> val v = ambientLevel * 0.6f; try { a.setVolume(v, v) } catch (_: Exception) {} }
+        if (!ambientOn && ambience != null) { val r = ambienceRes; ambient(null); ambienceWanted = r }
+        else if (ambientOn && ambience == null && ambienceWanted != 0) ambient(ambienceWanted)
     }
 
     private fun sides(volume: Float, pan: Float): Pair<Float, Float> {
@@ -85,16 +96,25 @@ object Sfx {
     private var ambience: MediaPlayer? = null
     private var ambienceRes = 0
 
+    /** What should be playing, even while ambient sound is off. */
+    private var ambienceWanted = 0
+
     fun ambient(res: Int?) {
+        ambienceWanted = res ?: 0
         if (res != null && res == ambienceRes && ambience != null) return
         try { ambience?.release() } catch (_: Exception) {}
         ambience = null
         ambienceRes = 0
-        if (res == null || !on) return
+        if (res == null || !ambientOn) return
         ambienceRes = res
-        ambience = open(res, 0.45f, 0f, 1f)?.apply {
-            isLooping = true
-            try { start() } catch (_: Exception) {}
-        }
+        // Its own volume, not the effects' (open() scales by the effects level).
+        ambience = try {
+            app?.let { c -> MediaPlayer.create(c, res, attrs, 0) }?.apply {
+                val v = ambientLevel * 0.6f
+                setVolume(v, v)
+                isLooping = true
+                start()
+            }
+        } catch (_: Exception) { null }
     }
 }

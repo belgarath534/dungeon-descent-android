@@ -144,6 +144,26 @@ class ScreensTest {
         rule.onNodeWithText("Pages").assertExists()
     }
 
+    @Test fun settingsHideTheCommandCenterAndResetEverything() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Doomed")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Command Center:", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Settings", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("⌨️ Command Center", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Repair dungeon unlocks now").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Reset game, delete all progress permanently").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Cancel, keep all progress").performClick()
+        assertTrue("kept", game.characters.size == 1)
+        rule.onNodeWithContentDescription("Reset game, delete all progress permanently").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Confirm reset, delete everything permanently").performClick()
+        assertTrue("everything is gone", game.characters.isEmpty() && game.store.getItem("dd_command_center") == null)
+        // Back on the menu, the Command Center shows again (its setting was reset too).
+        rule.onNodeWithContentDescription("Command Center:", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithText("No characters yet", substring = true).assertExists()
+    }
+
     @Test fun settingsTurnOn3DMode() {
         rule.onNodeWithContentDescription("Settings", substring = true).performScrollTo().performClick()
         rule.onNode(isHeading() and androidx.compose.ui.test.hasText("🧪 Beta Features")).assertExists()

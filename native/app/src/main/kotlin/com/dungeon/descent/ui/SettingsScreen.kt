@@ -78,6 +78,10 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
             },
         )
 
+        Option("Ambient Sound", "The forest of the Hunting Grounds, and other places' background sound.", s.ambientOn) { flip("ambient_on", "Ambient sound", it) }
+        Level("Ambient volume", s.ambientVolume, enabled = s.ambientOn) { s.setLevel("ambient_volume", it); Sfx.apply(s) }
+        Level("Narrator volume, for Lewis in the Hunting Grounds", s.narratorVolume) { s.setLevel("narrator_volume", it); Sfx.apply(s) }
+
         Heading("♿ Accessibility")
         Option("Verbose Room Descriptions", "Say the full room text when you enter a room.", s.verboseRooms) { flip("verbose_rooms", "Verbose room descriptions", it) }
         Option("Combat Announcements", "Say every hit and miss in combat.", s.combatAnnouncements) { flip("combat_announcements", "Combat announcements", it) }
@@ -92,6 +96,20 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
             Speech.announce("Run modifiers ${if (it) "enabled" else "disabled"}.")
         }
 
+        Option("⌨️ Command Center", "Show the Command Center button on the main menu. Lets you type or speak commands to control the game, schedule AFK runs, and create characters.",
+            game.store.getItem("dd_command_center") != "off") {
+            game.store.setItem("dd_command_center", if (it) "on" else "off")
+            tick++
+            Speech.announce("Command Center ${if (it) "on" else "off"}.")
+        }
+        InfoText("Repair Dungeon Unlocks: if dungeons are not unlocking after completion, press Repair.", color = Dim)
+        ActionButton("🔧 Repair", {
+            game.unlockedDungeons()
+            game.refresh()
+            Sfx.play(com.dungeon.descent.R.raw.sfx_unlock)
+            Speech.announce("Dungeon unlocks repaired. If you completed a dungeon your next dungeon should now be available.")
+        }, spoken = "Repair dungeon unlocks now")
+
         Heading("🧪 Beta Features")
         InfoText("These features are experimental and still being tested. They may change or be removed in future updates.", color = Dim)
         Option("🧊 3D Mode", "Walls and doors are real: every door calls to you from where it is, and Echo-Location sounds out the room. Use headphones. Starts with the next floor, or your next step in a run.",
@@ -103,8 +121,49 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
 
         Heading("ℹ About")
         InfoText("Dungeon Descent ${BuildConfig.VERSION_NAME} for Android, build ${BuildConfig.VERSION_CODE}.")
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        ActionButton("Privacy Policy", { uri.openUri("https://dungen-descent.org/privacy") }, spoken = "Privacy Policy, opens in your browser")
+        ActionButton("Terms of Service", { uri.openUri("https://dungen-descent.org/terms") }, spoken = "Terms of Service, opens in your browser")
+
+        Heading("⚠ Reset Game")
+        var confirming by remember { mutableStateOf(false) }
+        ActionButton("Reset Everything", { confirming = true; Speech.announce("Reset all progress? This cannot be undone.") },
+            spoken = "Reset game, delete all progress permanently")
+        if (confirming) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("⚠ Reset All Progress") },
+            text = { Text("This will permanently delete everything: all characters and their histories, all achievements and stats, all bestiary entries, all Hall of Legends records, all Library story progress, all dungeon unlocks, all Mystery Coins and upgrades, and all settings and preferences. This cannot be undone. The dungeon will not remember your name.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton({
+                    confirming = false
+                    game.resetEverything()
+                    Sfx.apply(s)
+                    Speech.announce("All progress deleted. The dungeon does not remember your name.")
+                    close()
+                }, Modifier.semantics { contentDescription = "Confirm reset, delete everything permanently" }) { Text("Delete Everything", color = Danger) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton({ confirming = false; Speech.announce("Kept all progress.") },
+                    Modifier.semantics { contentDescription = "Cancel, keep all progress" }) { Text("Cancel") }
+            },
+        )
         ActionButton("← Back", close, spoken = "Close settings")
     }
+}
+
+/** A volume, read as a percentage and moved in 10% steps. */
+@Composable
+private fun Level(name: String, start: Float, enabled: Boolean = true, save: (Float) -> Unit) {
+    var v by remember { mutableFloatStateOf(start) }
+    val percent = (v * 100).roundToInt()
+    Text("$name: $percent", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.clearAndSetSemantics { })
+    Slider(value = v, onValueChange = { v = it }, onValueChangeFinished = {
+        save(v)
+        Speech.announce("$name $percent.", latest = true)
+    }, steps = 9, enabled = enabled, modifier = Modifier.fillMaxWidth().semantics {
+        contentDescription = name
+        stateDescription = "$percent percent"
+    })
 }
 
 /** A setting: its name and what it does, read with its state as one switch. */

@@ -64,7 +64,7 @@ object Narrator {
                 setAudioAttributes(attrs)
                 setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
                 prepare()
-                setVolume(Sfx.level, Sfx.level)
+                setVolume(Sfx.narratorLevel, Sfx.narratorLevel)
             }
         }
     } catch (_: Exception) { null }

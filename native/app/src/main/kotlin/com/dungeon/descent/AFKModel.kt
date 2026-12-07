@@ -129,6 +129,16 @@ class AFKModel(private val game: GameModel) {
         main.removeCallbacks(tick)
     }
 
+    /** Settings, Reset Everything: the run is dropped, not finished (nothing is paid out). */
+    fun forget() {
+        stopTicking()
+        AFKNotification.cancel(game.context)
+        AFKWorker.cancel(game.context)
+        run = null
+        phase = Phase.setup
+        version++
+    }
+
     /** Seconds until the next fight, for the timer bar. */
     val nextFightIn: Double
         get() = run?.takeIf { it.running }?.let { maxOf(0.0, it.lastFightAt + it.fightSeconds - now()) } ?: 0.0
