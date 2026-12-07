@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
                                 "raid" -> com.dungeon.descent.ui.RaidScreen(game, back)
                                 "obituary" -> com.dungeon.descent.ui.ObituaryScreen(game, back)
                                 "community" -> com.dungeon.descent.ui.CommunityDungeonsScreen(game, back, { i -> screen = Screen.Dungeon(i, false) }) { screen = Screen.Place("enemycreator") }
+                                "coop" -> com.dungeon.descent.ui.CoopScreen(game, back)
                                 "pvp" -> com.dungeon.descent.ui.PvPScreen(game, back)
                                 "account" -> com.dungeon.descent.ui.AccountScreen(game, back)
                                 "worldboss" -> com.dungeon.descent.ui.WorldBossScreen(game, back)

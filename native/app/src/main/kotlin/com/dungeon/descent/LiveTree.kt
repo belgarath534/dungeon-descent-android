@@ -16,7 +16,9 @@ interface LiveTree {
     fun read(path: String, done: (ok: Boolean, value: Any?) -> Unit)
     fun set(path: String, value: Any?, done: (ok: Boolean) -> Unit = {})
     /** updateChildValues: each key is a child path; null removes it. */
-    fun update(path: String, values: Map<String, Any?>)
+    fun update(path: String, values: Map<String, Any?>, done: (ok: Boolean) -> Unit = {})
+    /** childByAutoId: a new child under [path] with a key that sorts after the ones before it. */
+    fun push(path: String, value: Any?)
     fun remove(path: String) = set(path, null)
     /** Calls [onValue] now and on every change. Returns a stop. */
     fun observe(path: String, onValue: (Any?) -> Unit): () -> Unit
@@ -46,7 +48,12 @@ class FirebaseTree(private val game: GameModel) : LiveTree {
         r.setValue(value).addOnCompleteListener { t -> main.post { done(t.isSuccessful) } }
     }
 
-    override fun update(path: String, values: Map<String, Any?>) { ref(path)?.updateChildren(values) }
+    override fun update(path: String, values: Map<String, Any?>, done: (Boolean) -> Unit) {
+        val r = ref(path) ?: return done(false)
+        r.updateChildren(values).addOnCompleteListener { t -> main.post { done(t.isSuccessful) } }
+    }
+
+    override fun push(path: String, value: Any?) { ref(path)?.push()?.setValue(value) }
 
     override fun observe(path: String, onValue: (Any?) -> Unit): () -> Unit {
         val r = ref(path) ?: return {}

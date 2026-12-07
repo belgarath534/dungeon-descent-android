@@ -58,9 +58,16 @@ class MemoryTree : LiveTree {
         if (!reachable) return done(false)
         put(path, value); done(true); tell()
     }
-    override fun update(path: String, values: Map<String, Any?>) {
-        if (!reachable) return
+    override fun update(path: String, values: Map<String, Any?>, done: (Boolean) -> Unit) {
+        if (!reachable) return done(false)
         for ((k, v) in values) put("$path/$k", v)
+        done(true)
+        tell()
+    }
+    private var pushed = 0
+    override fun push(path: String, value: Any?) {
+        if (!reachable) return
+        put("$path/-k${"%08d".format(++pushed)}", value)
         tell()
     }
     override fun query(path: String, child: String, value: String, done: (Map<String, Any?>?) -> Unit) {

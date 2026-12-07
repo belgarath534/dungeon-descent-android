@@ -722,6 +722,27 @@ class ScreensTest {
         assertTrue("sent with its maker: $made", made["name"] == "The Hollow Watcher" && made["creator"] == "Leo" && made["ownerUid"] != null && made["approved"] == true)
     }
 
+    @Test fun hostingACoopRoom() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val tree = MemoryTree()
+        game.tree = tree
+        rule.runOnUiThread { game.create(com.dungeon.descent.core.PlayerCharacter.create("Aria", "Warrior", "Human", "Blacksmith",
+            com.dungeon.descent.core.GameData.dungeons[0], com.dungeon.descent.core.Difficulty.WANDERER)) }
+        rule.onNodeWithContentDescription("Co-op Dungeon", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Co-op choose")
+        rule.onNodeWithContentDescription("Host a co-op room in", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Co-op lobby")
+        rule.onNodeWithContentDescription("Room code:", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Start the run").performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("The Party")).performScrollTo().assertExists()
+        assertEveryButtonIsLabelled("Co-op fight")
+        rule.onNodeWithContentDescription("Attack,", substring = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("What Happened")).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Leave the run").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Host a co-op room in", substring = true).performScrollTo().assertExists()
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")
