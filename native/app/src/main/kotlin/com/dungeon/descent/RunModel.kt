@@ -457,6 +457,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         val opening = Combat.begin(r, enemy)
         opening.forEach { add(it) }
+        if (enemy.name == "The Music Box" && game.store.getItem("dd_mb_tutorial") != "1") {
+            game.store.setItem("dd_mb_tutorial", "1")
+            musicBoxTutorial = true
+        }
         val ability = sentence(enemy.desc ?: "A powerful foe.")
         CommunityEnemies.announcement(enemy)?.let { stirs ->
             add("$label ${enemy.icon} $stirs ${enemy.hp} HP.")
@@ -1098,6 +1102,25 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         var moved = false
         game.updateCharacter(characterIndex) { moved = it.continueJourney(level, xp) }
         if (moved) restart("Journey continues. Entering ${character.dungeon}. Your character carries all their strength forward.")
+    }
+
+    /** 12.1: after a victory, any unlocked dungeon, normal or New Game+. */
+    fun travel(dungeon: String, newGamePlus: Boolean) {
+        if (phase != Phase.victory) return
+        val level = run.level
+        val xp = run.xp
+        game.updateCharacter(characterIndex) { it.travel(dungeon, newGamePlus, level, xp) }
+        val n = character.ngPlusCount
+        restart(if (newGamePlus) "New Game Plus $n in $dungeon! Enemies are stronger. The dungeon has not forgotten you."
+            else "Entering $dungeon. Your character carries all their strength forward.")
+    }
+
+    /** showMusicBoxTutorial: the first Music Box fight explains itself first. */
+    var musicBoxTutorial by mutableStateOf(false); private set
+
+    fun closeMusicBoxTutorial() {
+        musicBoxTutorial = false
+        Speech.announce("Begin the fight.", latest = true)
     }
 
     fun startNewGamePlus() {

@@ -88,6 +88,22 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
         if (card != null) StartCardPanel(model, card)
         when {
             preview != null -> BossPreviewPanel(model, preview)
+            model.musicBoxTutorial -> {
+                LaunchedEffect(Unit) {
+                    Speech.announce("New enemy encountered. The Music Box. This enemy fights differently. Your turn: attack or use skills normally. " +
+                        "After you attack, the melody plays and you cannot act. Each of its 3 notes deals damage; defending halves it. " +
+                        "Then the melody ends and your turn returns. Tip: defend before attacking.", 0.6)
+                }
+                Heading("✦ New Enemy Encountered ✦")
+                Heading("🎵 The Music Box", big = true)
+                InfoText("This enemy fights differently.")
+                InfoText("⚔ Your turn: Attack or use skills normally.")
+                InfoText("🎵 After you attack: The melody plays. You cannot act.")
+                InfoText("💀 3 damage ticks: Each note deals damage. Defending reduces this by 50%.")
+                InfoText("✦ Then: Melody ends. Your turn returns. Repeat.")
+                InfoText("Tip: Defend before attacking to reduce melody damage.", color = Dim)
+                ActionButton("I understand — Begin the Fight ⚔", model::closeMusicBoxTutorial, spoken = "I understand. Begin the fight", primary = true)
+            }
             page != null && retry == null && model.levelUp == null -> when (page!!) {
                 RunPage.stats -> StatsPage(model) { page = null }
                 RunPage.spirits -> SpiritsPage(model) { page = null }
@@ -497,9 +513,37 @@ private fun Shop(model: RunModel) {
 
 @Composable
 private fun Victory(model: RunModel, onLeave: () -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<String?>(null) }
+    val list = model.game.unlockedDungeons()
+    if (choosing) {
+        val d = picked
+        if (d != null) {
+            Heading("🗺 $d")
+            InfoText("How do you want to face it?")
+            ActionButton("⚔ Normal", { model.travel(d, false) }, spoken = "Normal, enter $d with your current level", primary = true)
+            ActionButton("🔄 New Game+", { model.travel(d, true) }, spoken = "New Game Plus, enter $d with harder enemies")
+            ActionButton("← Back", { picked = null; Speech.announce("Choose a dungeon.") }, spoken = "Back to the dungeon list")
+        } else {
+            Heading("🗺 Choose a Dungeon")
+            for (name in list) {
+                val here = name == model.run.dungeon
+                ActionButton(if (here) "$name · just cleared" else name, {
+                    picked = name
+                    Speech.announce("$name. Normal or New Game Plus?")
+                }, spoken = if (here) "$name, the dungeon you just cleared" else name)
+            }
+            ActionButton("← Cancel", { choosing = false; Speech.announce("Victory.") }, spoken = "Cancel and return to the end screen")
+        }
+        return
+    }
     Heading("Victory")
     InfoText("You have conquered ${model.run.dungeon}.")
     if (model.canContinueJourney) ActionButton("Continue your journey", model::continueJourney, primary = true)
+    if (list.size > 1) ActionButton("🗺 Choose a Dungeon", {
+        choosing = true
+        Speech.announce("Choose a dungeon. ${list.size} unlocked.")
+    }, spoken = "Choose any unlocked dungeon, normal or New Game Plus")
     ActionButton("New Game+", model::startNewGamePlus, spoken = "Start New Game Plus")
     ActionButton("Return to characters", onLeave)
 }

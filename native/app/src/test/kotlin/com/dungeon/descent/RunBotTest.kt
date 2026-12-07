@@ -187,6 +187,20 @@ class RunBotTest {
         assertTrue("its card is up", card != null && r.enemy!!.name in card.title && "Phases" in (card.byline ?: ""))
         m.faceBoss()
         assertTrue(m.bossPreview == null && m.phase == Phase.fighting)
+        // Win, then travel anywhere unlocked as New Game+.
+        var hits = 0
+        while (m.phase == Phase.fighting && hits++ < 60) {
+            r.hp = r.maxHp
+            when {
+                m.riddle != null -> m.answerRiddle(m.riddle!!.correct)
+                m.rhythm != null -> ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+                else -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+            }
+        }
+        ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+        assertTrue("the boss fell (${m.phase})", m.phase == Phase.victory)
+        m.travel(GameData.dungeons[0], newGamePlus = true)
+        assertTrue(m.phase == Phase.exploring && m.run.ngPlus && m.run.floor == 1)
     }
 
     @Test fun escapingTheDarknessSwallower() {
