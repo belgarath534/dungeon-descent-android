@@ -64,7 +64,7 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Challenge, the Shapeshifter's Mask and the Mountainbreaker (fight parts).
    Prestige rebirth, Daily Challenge completion, the Time Descender's victory,
    the corrupted boss prize, the Coin Shop's Endless upgrades, Mountainbreaker forging.
-   Test parity: every Swift test has a Kotlin port (568 tests, all passing),
+   Test parity: every Swift test has a Kotlin port (576 tests, all passing),
    including the play bots that fight with every class, race and profession.
    Not ported on purpose: FileStore (the iPhone's save file; Android saves its
    own way) and the one FileStore test.
@@ -111,19 +111,39 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    the gun workshop. The Spirit Forge comes with the Bestiary.
    The level 5 subclass choice (it was missing), the Gambler's Spirit, and the
    Shadow World's Security Room (the growl on the Darkness Swallower's side,
-   and the countdown). The Music Player item waits for the music.
+   and the countdown).
    Stats, the Skill Book (tabs and reordering), Spirits, the flee check, the
    run's opening cards, the boss preview card, the True Ending, the Music
    Box's explanation, and choosing any unlocked dungeon after a win.
    3D Mode: rooms with walls and doors, Echo-Location and the Audio Map.
    Android has no HRTF for this, so sounds are panned in stereo, quieter
    further away, and pitched up ahead and down behind.
-   Settings: sound effects (on, volume), the accessibility switches, class
-   traits, run modifiers and 3D Mode.
+   Settings: music, sound effects and ambience (on, volume), the
+   accessibility switches, class traits, run modifiers and 3D Mode.
    The Bestiary (enemies with filters and search, and spirits), the
    Graveyard, Help, What's New and Credits. Kills now count in the Bestiary
    with its milestones, and bestiary.json gives the damage rules their
    creature types (beast, demon, spirit...), which Android was missing.
-   Next: the menu's other places (Quests, the Coin Shop, records, the menu
-   Blacksmith, the Spirit Builder, the modes).
-5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.
+   The menu's places and modes are in: Quests, the Coin Shop, records, the
+   menu Blacksmith, the Codex, Chronicles, the Siege, the Mine, the Raid,
+   Boss Rush, the Spire, the Sanctum, the Shadow Realm, Void Mode, Hide and
+   Seek, the Hunting Grounds and Bounty Board, the Battle Pass, Challenges,
+   the Seasonal Shop and Advent Calendar, the Command Center.
+5. Online (Firebase, the same project and database as the iPhone): accounts
+   (email), usernames and titles, cloud saves (with the choice when both
+   changed), Global Chat (Report and Block), who's online, the Void Reaper,
+   the Daily World Boss, the Tournament, PvP, Co-op 2.0, Hide and Seek
+   together, community dungeons and enemies (with the Enemy Creator), and
+   Guilds (chat, the Guild Boss, rankings, leader tools). Each online part
+   has an in-memory stand-in so the tests never touch the real database.
+   Not yet: Google and Apple sign-in and Google Play Games (they need setup
+   in the Firebase and Play consoles), friends (Game Center only on iPhone),
+   and posting Legends.
+6. Music: the iPhone's tracks and ambience, crossfaded, chosen per screen
+   and from the run's state (exploration, battle, boss, the hunters, the
+   clock), the tavern playlist, holiday menu music, and the Music Player (in
+   the Chronicles and as the shop item). The files (about 290 MB) are the
+   "music" install-time asset pack (music/build.gradle.kts): Google Play
+   downloads it with the app, which stays at about 70 MB. It is copied from
+   www/audio when the app is built, so a debug APK has no music; Play
+   builds do. Your own tracks (the iPhone's My Tracks) aren't ported.
