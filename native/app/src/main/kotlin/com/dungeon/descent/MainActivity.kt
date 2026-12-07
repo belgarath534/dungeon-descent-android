@@ -116,6 +116,8 @@ class MainActivity : ComponentActivity() {
                                 "quests" -> com.dungeon.descent.ui.QuestsScreen(game, back)
                                 "records" -> com.dungeon.descent.ui.RecordsScreen(game, back)
                                 "codex" -> com.dungeon.descent.ui.CodexScreen(game, back)
+                                "character" -> com.dungeon.descent.ui.CharacterScreen(game, back)
+                                "chronicles" -> com.dungeon.descent.ui.ChroniclesScreen(game, back)
                                 "highscore" -> com.dungeon.descent.ui.HighScoreScreen(game, back)
                                 "deathlog" -> com.dungeon.descent.ui.DeathLogScreen(game, back)
                                 "blacksmith" -> {

@@ -76,6 +76,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             primary = chars.isEmpty(),
         )
         Heading("More")
+        ActionButton("🧙 Character", { onPlace("character") }, spoken = "Character: reset level points, change difficulty, add a second class")
         ActionButton("📜 Quests & Achievements", { onPlace("quests") }, spoken = "Quests and achievements, and the Daily Challenge")
         ActionButton("🏛 Hall of Records", { onPlace("records") }, spoken = "Hall of Records: lifetime stats, milestone awards and legends")
         ActionButton("⚒ Blacksmith", { onPlace("blacksmith") }, spoken = "Blacksmith: upgrade your saved weapon and armor, buy and sell gear")
@@ -83,6 +84,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("📖 Bestiary", { onPlace("bestiary") }, spoken = "Bestiary: the creatures you have faced, and your spirits")
         ActionButton("🏆 High Score", { onPlace("highscore") }, spoken = "High score: your points and rank")
         ActionButton("☠ Death Log", { onPlace("deathlog") }, spoken = "Death log: every character's falls")
+        ActionButton("📜 The Chronicles", { onPlace("chronicles") }, spoken = "The Chronicles: lore, stories and your journals")
         ActionButton("📚 Codex", { onPlace("codex") }, spoken = "Codex: world lore, enemy lore and artifacts")
         ActionButton("⚰️ Graveyard", { onPlace("graveyard") }, spoken = "Graveyard: characters you have deleted or lost")
         ActionButton("❓ Help & Guide", { onPlace("help") }, spoken = "Help and guide")

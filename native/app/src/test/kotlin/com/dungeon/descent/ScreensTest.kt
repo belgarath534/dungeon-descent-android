@@ -209,6 +209,34 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Create a new character").assertExists()
     }
 
+    @Test fun theChroniclesAndTheCharacterMenu() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Ada")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("The Chronicles", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Chronicles, Lore")
+        rule.onNodeWithText("Library").performClick()
+        assertEveryButtonIsLabelled("Chronicles, Library")
+        val first = com.dungeon.descent.core.ChroniclesData.library(GameModel.get(RuntimeEnvironment.getApplication()).store).first().story
+        rule.onNodeWithContentDescription(first.title, substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText(first.title, substring = true)).assertExists()
+        rule.onNodeWithContentDescription("Close story and return to library").performScrollTo().performClick()
+        assertTrue("the read counts", GameModel.get(RuntimeEnvironment.getApplication()).achievements.stat("storiesRead") >= 1.0)
+        rule.onNodeWithText("Journal").performClick()
+        rule.onNodeWithText("Ada has not yet descended", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Character:", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Character")
+        rule.onNodeWithContentDescription("Ironblood", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Ada now plays on Ironblood", substring = true).assertExists()
+        val c = com.dungeon.descent.core.CharacterTuning.classChoices(GameModel.get(RuntimeEnvironment.getApplication()).characters.first()).first()
+        rule.onAllNodesWithContentDescription("Press to make it Ada's second class", substring = true).onFirst().performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Remove the second class", substring = true).performScrollTo().assertExists()
+        assertTrue("the second class is $c", com.dungeon.descent.core.CharacterTuning.secondClass(GameModel.get(RuntimeEnvironment.getApplication()).characters.first()) == c)
+    }
+
     @Test fun forgingASpiritInTheBestiary() {
         val game = GameModel.get(RuntimeEnvironment.getApplication())
         game.store.setItem("dd_soul_fragments", "25")
