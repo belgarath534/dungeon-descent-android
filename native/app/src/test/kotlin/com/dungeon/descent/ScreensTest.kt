@@ -183,6 +183,17 @@ class ScreensTest {
             }
             rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
         }
+        rule.onNodeWithContentDescription("Mystery Coin Shop", substring = true).performScrollTo().performClick()
+        for (section in listOf("Dungeon Runs", "Endless", "Mastery", "Daily Deals")) {
+            rule.onAllNodesWithText(section).onFirst().performScrollTo().performClick()
+            assertEveryButtonIsLabelled("Coin Shop, $section")
+        }
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Blacksmith:", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Blacksmith", substring = true)).assertExists()
+        assertEveryButtonIsLabelled("Menu blacksmith")
+        rule.onNodeWithContentDescription("Close blacksmith and return to main menu").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Create a new character").assertExists()
     }
 
     @Test fun endlessDescentStartsFromTheMenu() {

@@ -76,6 +76,8 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             primary = chars.isEmpty(),
         )
         Heading("More")
+        ActionButton("⚒ Blacksmith", { onPlace("blacksmith") }, spoken = "Blacksmith: upgrade your saved weapon and armor, buy and sell gear")
+        ActionButton("🪙 Mystery Coin Shop", { onPlace("coinshop") }, spoken = "Mystery Coin Shop: daily deals and permanent upgrades")
         ActionButton("📖 Bestiary", { onPlace("bestiary") }, spoken = "Bestiary: the creatures you have faced, and your spirits")
         ActionButton("⚰️ Graveyard", { onPlace("graveyard") }, spoken = "Graveyard: characters you have deleted or lost")
         ActionButton("❓ Help & Guide", { onPlace("help") }, spoken = "Help and guide")

@@ -268,7 +268,7 @@ class RunBotTest {
         }
         val kills = m.game.bestiaryKills
         assertTrue("a kill was counted (step $guard, kills ${r.kills}, store ${m.game.store.getItem("dd_bestiary")}, log ${m.log.take(5)})", kills.values.sum() >= 1)
-        assertTrue(kills.keys.all { id -> com.dungeon.descent.core.BestiaryData.shared.entries.any { it.id == id } })
+        assertTrue(kills.keys.all { id -> id in com.dungeon.descent.core.BestiaryData.shared.nameToId.values })
     }
 
     @Test fun escapingTheDarknessSwallower() {

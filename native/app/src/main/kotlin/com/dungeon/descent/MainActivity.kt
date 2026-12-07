@@ -112,6 +112,11 @@ class MainActivity : ComponentActivity() {
                                 "help" -> com.dungeon.descent.ui.HelpScreen(back)
                                 "credits" -> com.dungeon.descent.ui.CreditsScreen(back)
                                 "whatsnew" -> com.dungeon.descent.ui.WhatsNewScreen(back)
+                                "coinshop" -> com.dungeon.descent.ui.CoinShopScreen(game, back)
+                                "blacksmith" -> {
+                                    val smith = remember { BlacksmithModel.menu(game) }
+                                    com.dungeon.descent.ui.BlacksmithScreen(smith) { game.refresh(); back() }
+                                }
                                 else -> back()
                             }
                         }
