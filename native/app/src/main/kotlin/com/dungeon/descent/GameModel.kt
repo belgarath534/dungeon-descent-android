@@ -135,6 +135,7 @@ class GameModel(ctx: Context) {
         )))
         globalInventory.keepOnDeath(run)
         checkLegends(run)
+        postDeath(Cloud.DeathNotice(run.name, run.cls, run.dungeon, killedBy, run.floor, run.kills, run.gold))
     }
 
     // Permanent rewards
@@ -213,6 +214,14 @@ class GameModel(ctx: Context) {
     }
 
     /** Endless Descent: one per app, so the screen and the background worker share it. */
+    /** Firestore's shared lists (the Obituary, graves, leaderboards), or a stand-in under tests. */
+    var cloud: CloudStore = FirestoreCloud(this)
+    /** Gifts other players left at this player's graves, for the main menu. */
+    var graveGiftNotes by mutableStateOf(listOf<String>())
+
+    /** Every death goes to the worldwide Obituary (and becomes a grave others can find). */
+    fun postDeath(d: Cloud.DeathNotice) = Cloud.postDeath(this, d)
+
     /** Global Chat's messages: Firebase, or a stand-in under tests. */
     var chatBackend: ChatBackend = FirebaseChat(this)
 

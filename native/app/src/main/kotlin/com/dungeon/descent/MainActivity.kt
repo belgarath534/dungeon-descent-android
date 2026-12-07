@@ -71,7 +71,10 @@ class MainActivity : ComponentActivity() {
             game.addMysteryCoins(coins)
             Speech.announce("The Void Reaper has fallen! As one who struck it, you earn $gold gold and $coins Mystery Coins.", 1.0)
         }
-        if (Online.enabled) VoidReaperLive.start(game, FirebaseRecord(game, "void_reaper"))
+        if (Online.enabled) {
+            VoidReaperLive.start(game, FirebaseRecord(game, "void_reaper"))
+            Cloud.start(game)
+        }
         Sfx.apply(game.settings)
         ConductorAudio.attach(this)
         setContent {
@@ -134,6 +137,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 "voidreaper" -> com.dungeon.descent.ui.VoidReaperScreen(game, back)
                                 "raid" -> com.dungeon.descent.ui.RaidScreen(game, back)
+                                "obituary" -> com.dungeon.descent.ui.ObituaryScreen(game, back)
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->
                                     val endless = { screen = Screen.Endless; if (game.afk.isRunning) game.afk.resume() }

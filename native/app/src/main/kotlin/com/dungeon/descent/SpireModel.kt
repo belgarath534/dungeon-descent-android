@@ -169,6 +169,7 @@ class SpireModel(val game: GameModel) {
                 put("difficulty", JsonPrimitive("Spire")); put("killedBy", JsonPrimitive("The Spire, Floor ${r.floor}"))
                 put("topFloor", JsonPrimitive(r.floor.toDouble())); put("date", JsonPrimitive("${d.monthValue}/${d.dayOfMonth}/${d.year}"))
             })
+            game.postDeath(Cloud.DeathNotice(ch.name, ch.cls, "The Spire", "The Spire at Floor ${r.floor}", r.floor, 0, r.gold))
         }
         Speech.announce("You have fallen on floor ${r.floor}. Your progress is saved. You can ascend again from floor ${Spire.bestFloor(game.store)}.")
     }

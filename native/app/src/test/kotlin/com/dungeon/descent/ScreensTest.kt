@@ -522,6 +522,49 @@ class ScreensTest {
         rule.onAllNodesWithText("Combat log").onFirst().assertExists()
     }
 
+    /** Firestore's shared lists, in memory. */
+    private class MemoryCloud : CloudStore {
+        val lists = mutableMapOf<String, MutableList<Doc>>()
+        override fun query(collection: String, orderBy: String?, descending: Boolean, limit: Long?,
+                           whereIn: Pair<String, List<String>>?, done: (List<Doc>?) -> Unit) {
+            var l: List<Doc> = lists[collection].orEmpty()
+            if (whereIn != null) l = l.filter { it.second[whereIn.first] in whereIn.second }
+            if (orderBy != null) l = l.sortedByDescending { (it.second[orderBy] as? Number)?.toDouble() ?: 0.0 }
+            done(if (limit != null) l.take(limit.toInt()) else l)
+        }
+        override fun add(collection: String, fields: Map<String, Any?>, done: (String?) -> Unit) {
+            val id = "doc${lists.values.sumOf { it.size } + 1}"
+            lists.getOrPut(collection) { mutableListOf() } += id to fields
+            done(id)
+        }
+    }
+
+    @Test fun theObituaryAndGraveGifts() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val cloud = MemoryCloud()
+        game.cloud = cloud
+        cloud.add("deaths", mapOf("name" to "Mortarion", "dungeon" to "The Crypt", "killedBy" to "a lich", "floor" to 7L,
+            "timestamp" to System.currentTimeMillis() - 7_200_000))
+        rule.onNodeWithContentDescription("Obituary, see recent deaths", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Obituary")
+        rule.onNodeWithContentDescription("Mortarion fell on Floor 7 of The Crypt, slain by a lich. 2h ago").assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        // A death here goes to the Obituary and becomes this device's grave; a gift left at it is collected.
+        val r = com.dungeon.descent.core.Run(com.dungeon.descent.core.PlayerCharacter.create("Fallen", "Warrior", "Human", "Blacksmith",
+            com.dungeon.descent.core.GameData.dungeons[0], com.dungeon.descent.core.Difficulty.WANDERER))
+        rule.runOnUiThread { game.recordDeath(r, "a rat") }
+        val mine = com.dungeon.descent.core.Graves.mine(game.store)
+        assertTrue("posted and remembered", cloud.lists["deaths"]!!.size == 2 && mine.size == 1)
+        cloud.add("graveGifts", mapOf("graveId" to mine[0], "from" to "Kind Soul", "gold" to 50L, "coins" to 0L, "timestamp" to 1L))
+        val gold = game.wallet.gold
+        rule.runOnUiThread { Cloud.collectGraveGifts(game) }
+        assertTrue("the gift's gold came", game.wallet.gold == gold + 50)
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("🕯 Gifts at Your Graves")).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Dismiss the grave gifts").performScrollTo().performClick()
+        rule.onAllNodesWithText("🕯 Gifts at Your Graves").assertCountEquals(0)
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")

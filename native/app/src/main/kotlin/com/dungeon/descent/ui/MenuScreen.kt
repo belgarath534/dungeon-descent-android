@@ -39,6 +39,12 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             spoken = "Wallet: ${game.gold} gold, ${game.diamonds} diamonds, ${game.rubies} rubies.",
         )
 
+        // 12.5: gifts other players left at this player's graves.
+        if (game.graveGiftNotes.isNotEmpty()) {
+            Heading("🕯 Gifts at Your Graves")
+            for (l in game.graveGiftNotes) InfoText(l)
+            ActionButton("Thank the dead", { game.graveGiftNotes = emptyList() }, spoken = "Dismiss the grave gifts")
+        }
         val daily = remember { com.dungeon.descent.core.DailyDescent.status(game.store) }
         dailyBadge(daily).let { (label, said) -> ActionButton(label, { onPlace("daily") }, spoken = said) }
 
@@ -120,6 +126,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("🪙 Mystery Coin Shop", { onPlace("coinshop") }, spoken = "Mystery Coin Shop: daily deals and permanent upgrades")
         ActionButton("📖 Bestiary", { onPlace("bestiary") }, spoken = "Bestiary: the creatures you have faced, and your spirits")
         ActionButton("🏆 High Score", { onPlace("highscore") }, spoken = "High score: your points and rank")
+        ActionButton("☠️ Obituary", { onPlace("obituary") }, spoken = "Obituary, see recent deaths from players around the world")
         ActionButton("☠ Death Log", { onPlace("deathlog") }, spoken = "Death log: every character's falls")
         ActionButton("📜 The Chronicles", { onPlace("chronicles") }, spoken = "The Chronicles: lore, stories and your journals")
         ActionButton("📚 Codex", { onPlace("codex") }, spoken = "Codex: world lore, enemy lore and artifacts")

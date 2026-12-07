@@ -56,6 +56,7 @@ fun RaidScreen(game: GameModel, back: () -> Unit) {
                     put("topFloor", JsonPrimitive(r.wave.toDouble()))
                     put("date", JsonPrimitive("${d.monthValue}/${d.dayOfMonth}/${d.year}"))
                 })
+                game.postDeath(com.dungeon.descent.Cloud.DeathNotice(ch.name, ch.cls, "Daily Raid", "Wave ${r.wave} horde", r.wave, 0, r.gold))
             }
             Speech.announce("Defeated on wave ${r.wave}. Come back tomorrow to try again.")
         }

@@ -52,6 +52,7 @@ fun BossRushScreen(game: GameModel, back: () -> Unit) {
                     put("topFloor", JsonPrimitive((b.bossIndex + 1).toDouble()))
                     put("date", JsonPrimitive("${d.monthValue}/${d.dayOfMonth}/${d.year}"))
                 })
+                game.postDeath(com.dungeon.descent.Cloud.DeathNotice(ch.name, ch.cls, "Boss Rush", b.boss.name, b.bossIndex + 1, b.bossIndex, 0))
             }
             Speech.announce("Defeated on boss ${b.bossIndex + 1}. You earned ${b.coinsEarned} Mystery Coins. Well fought.")
         }

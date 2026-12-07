@@ -635,6 +635,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         add(out.message)
+        // 12.5: a gift left at another player's grave goes to them.
+        out.graveGift?.let {
+            Cloud.sendGraveGift(game, it)
+            Sfx.play(R.raw.sfx_unlock)
+        }
         // 12.5: an event with a second step (choosing what to leave at a grave).
         r.pendingEvent?.let { id ->
             Encounters.event(id, r)?.let { next ->
