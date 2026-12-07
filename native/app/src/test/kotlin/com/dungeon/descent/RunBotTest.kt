@@ -152,6 +152,38 @@ class RunBotTest {
         assertTrue(m.run.kills >= kills)
     }
 
+    private fun shadowRun(name: String): RunModel {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create(name, "Rogue", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
+        return RunModel(game, game.characters.indexOfFirst { it.name == name }, resume = false)
+    }
+
+    @Test fun escapingTheDarknessSwallower() {
+        val m = shadowRun("Shade")
+        val r = m.run
+        val gold = r.gold
+        r.stalker = com.dungeon.descent.core.StalkerFloor(ex = 0, ey = 2)
+        var steps = 0
+        // East, away from it, to the edge of the room: three times.
+        while (r.stalker != null && steps++ < 20) {
+            r.hp = r.maxHp
+            // After each escape you're back in the middle: keep it on the far west wall.
+            r.stalker?.let { it.ex = 0; it.ey = it.py }
+            m.move("east")
+        }
+        assertTrue("escaped in $steps steps: ${m.log.take(3)}", r.stalker == null && m.log.any { it.contains("You escaped the Darkness Swallower") })
+        assertTrue(r.gold >= gold + 150)
+        assertTrue(m.phase == Phase.exploring)
+    }
+
+    @Test fun turningToFightTheDarknessSwallower() {
+        val m = shadowRun("Lantern")
+        val r = m.run
+        r.stalker = com.dungeon.descent.core.StalkerFloor(ex = 3, ey = 2)
+        m.stalkerFight()
+        assertTrue(m.phase == Phase.fighting && r.enemy?.name == "The Darkness Swallower" && r.stalker == null)
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
@@ -247,7 +279,7 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} stalker ${r.stalker} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
@@ -257,6 +289,8 @@ class RunBotTest {
                 m.riddle != null -> m.answerRiddle(if (rnd.nextBoolean()) m.riddle!!.correct else rnd.nextInt(3))
                 m.hunterChoice -> if (rnd.nextInt(3) == 0) m.hunterFight() else m.hunterRun()
                 m.medusaChoice -> if (rnd.nextBoolean()) m.medusaRaise() else m.medusaLower()
+                r.stalker != null && m.phase == Phase.exploring && r.stalker!!.distance <= 1 && rnd.nextInt(3) == 0 -> m.stalkerFight()
+                r.stalker != null && m.phase == Phase.exploring -> m.stalkerMove(listOf("north", "south", "east", "west").random(rnd))
                 m.levelUp != null ->
                     if (r.levelPoints > 0 && rnd.nextBoolean()) m.spend(Progression.Stat.entries.random(rnd)) else m.continueAfterLevelUp()
                 Multiclass.choosing(r) -> m.takeClassLevel(Multiclass.classes(r).random(rnd))

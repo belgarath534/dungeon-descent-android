@@ -16,7 +16,7 @@ import java.time.LocalTime
  * One dungeon run in progress (RunModel.swift). Saved after every action so it
  * survives the app being closed.
  *
- * Not here yet (each needs its own screen first): the Stalker floor, the
+ * Not here yet (each needs its own screen first): the
  * Conductor's hall, 3D Mode, the Time Descender's Clock, the Blacksmith and
  * Home in a run, guns and spells.
  * The rules for all of them are in :core already.
@@ -75,6 +75,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add("Run resumed on floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}.")
             if (grown.isNotEmpty()) add("🔨 Your gear caught up with your other heroes: " + grown.joinToString(", ") + ".")
             saved.enemy?.let { e -> if (Medusa.isMedusa(e) && e.isDead) medusaChoice = true }
+            saved.stalker?.let { s -> Sfx.startLoop(R.raw.monster_growl, s.growlVolume.toFloat(), s.pan.toFloat()) }
             saved.hunter?.let { h ->
                 add(Hunter.line(h.dist))
                 hunterChoice = h.dist <= 2 && phase != Phase.fighting
@@ -199,6 +200,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         if (phase != Phase.exploring || hunterChoice) return
+        if (run.stalker != null) { stalkerMove(dir); return }
         if (!hunterMoves()) return
         movePrefix = "Moving $dir. "
         enterRoom()
@@ -206,9 +208,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     fun enterRoom() {
-        if (phase != Phase.exploring) return
+        if (phase != Phase.exploring || run.stalker != null) return
         val r = run
         val d = dice
+        // The Shadow World: the Darkness Swallower finds you before the room does.
+        if (StalkerFloor.shouldStart(r, d)) { startStalker(); return }
         r.roomsOnFloor += 1
         r.totalRooms += 1
         r.searched = false
@@ -1387,6 +1391,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     /** Leaves the dungeon with the run saved. */
     fun fleeDungeon() {
+        Sfx.stopLoop()
         persist()
         game.saveNow()
     }
@@ -1614,7 +1619,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** After the room: two rooms away and not in a fight means choose. */
     private fun hunterAfterRoom() {
         val h = run.hunter ?: return
-        if (!hunterAsk || hunterChoice || h.dist > 2 || phase == Phase.fighting || phase == Phase.defeat || phase == Phase.victory) return
+        if (!hunterAsk || hunterChoice || h.dist > 2 || phase == Phase.fighting || phase == Phase.defeat || phase == Phase.victory || run.stalker != null) return
         if (hunterLine.isNotEmpty()) Speech.announce(takeHunterLine(), 0.8)
         hunterAsk = false
         hunterChoice = true
@@ -1819,6 +1824,70 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         parts += "HP ${r.hp} of ${r.maxHp}."
         r.enemy?.takeIf { !it.isDead }?.let { parts += "${it.name} ${it.hp}." }
         return parts.joinToString(" ")
+    }
+
+    // MARK: The Stalker Floor
+
+    private fun startStalker() {
+        val s = StalkerFloor.start(dice)
+        run.stalker = s
+        add("🌑 Something stirs in the darkness. The Darkness Swallower is in this room with you.")
+        Sfx.startLoop(R.raw.monster_growl, s.growlVolume.toFloat(), s.pan.toFloat())
+        finish(Phase.exploring, "Something stirs in the darkness. Move carefully — the Darkness Swallower is somewhere in this room with you. " +
+            "It is ${s.distance} step${if (s.distance != 1) "s" else ""} away, to the ${s.direction}. " +
+            "Reach the edge of the room ${StalkerFloor.escapesNeeded} times to escape. Use headphones: its growl tells you where it is.")
+    }
+
+    private fun stalkerCaught() {
+        Sfx.stopLoop()
+        Sfx.play(R.raw.jump_scare)
+        val dmg = StalkerFloor.caught(run)
+        add("💀 THE DARKNESS SWALLOWER CATCHES YOU! $dmg shadow damage!")
+        finish(Phase.exploring, "Caught! The Darkness Swallower strikes. $dmg damage. You barely survive.")
+    }
+
+    /** A step in the stalker's room: north, south, west or east. */
+    fun stalkerMove(dir: String) {
+        val s = run.stalker ?: return
+        if (phase != Phase.exploring) return
+        val out = s.move(dir)
+        Sfx.play(R.raw.monster_footstep, s.stepVolume.toFloat(), s.pan.toFloat())
+        Sfx.moveLoop(s.growlVolume.toFloat(), s.pan.toFloat())
+        when (out) {
+            StalkerFloor.Outcome.caught -> stalkerCaught()
+            StalkerFloor.Outcome.escaped -> {
+                Sfx.stopLoop()
+                val item = StalkerFloor.escaped(run, game.wallet, dice)
+                add("✨ You escaped the Darkness Swallower! Rare loot awarded.")
+                item?.let { add("📦 Found: ${it.name}!") }
+                finish(Phase.exploring, "You escaped! The Darkness Swallower retreats into the shadows. 150 gold" +
+                    (item?.let { " and ${it.name}" } ?: "") + " for your survival.")
+            }
+            StalkerFloor.Outcome.escapedOnce -> {
+                val left = StalkerFloor.escapesNeeded - s.escapes
+                add("You slip away — temporarily. $left more escape${if (left != 1) "s" else ""} needed.")
+                finish(Phase.exploring, "You escape — for now. $left more needed. It is ${s.distance} steps away, to the ${s.direction}.")
+            }
+            StalkerFloor.Outcome.moved -> {
+                add(s.report(dir))
+                finish(Phase.exploring, when (s.distance) {
+                    1 -> "It is right next to you. One step away. The darkness breathes. You can turn and fight it."
+                    2 -> "It is 2 steps away, to the ${s.direction}. Listen for the direction."
+                    else -> "You move $dir. It is ${s.distance} steps away, to the ${s.direction}."
+                })
+            }
+        }
+    }
+
+    /** Face it when it's one step away. */
+    fun stalkerFight() {
+        val s = run.stalker ?: return
+        if (s.distance > 1 || phase != Phase.exploring) return
+        Sfx.stopLoop()
+        val e = StalkerFloor.fight(run)
+        Combat.begin(run, e).forEach { add(it) }
+        add("⚔ You turn to face the Darkness Swallower!")
+        finish(Phase.fighting, "You face the Darkness Swallower. ${e.hp} HP. It hits hard and adds 2 corruption per hit. Use Purge.")
     }
 
     // MARK: Medusa

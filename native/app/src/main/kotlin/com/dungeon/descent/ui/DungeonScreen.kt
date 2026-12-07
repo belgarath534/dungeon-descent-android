@@ -27,6 +27,7 @@ import com.dungeon.descent.RunModel.Phase
 import com.dungeon.descent.core.EchoChamber
 import com.dungeon.descent.core.Item
 import com.dungeon.descent.core.Multiclass
+import com.dungeon.descent.core.StalkerFloor
 import com.dungeon.descent.core.PlayerAction
 import com.dungeon.descent.core.Progression
 import com.dungeon.descent.core.Run
@@ -97,7 +98,7 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
             Multiclass.choosing(r) -> ClassLevel(model)
             r.skillChoices.isNotEmpty() && model.phase != Phase.fighting -> SkillChoice(model)
             else -> when (model.phase) {
-                Phase.exploring -> Exploring(model, onLeave)
+                Phase.exploring -> if (r.stalker != null) StalkerPanel(model) else Exploring(model, onLeave)
                 Phase.event -> if (r.echo != null) EchoPanel(model) else EventPanel(model)
                 Phase.fighting -> Fight(model)
                 Phase.floorCleared -> FloorCleared(model)
@@ -159,6 +160,25 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit) {
         spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
     ActionButton("Leave the dungeon", { model.fleeDungeon(); onLeave() },
         spoken = "Leave the dungeon and return to character list. Your run is saved.")
+}
+
+/** The Shadow World's stalker floor: reach the edge of the room three times, or turn and fight. */
+@Composable
+private fun StalkerPanel(model: RunModel) {
+    val s = model.run.stalker ?: return
+    Heading("🌑 The Darkness Swallower")
+    InfoText(s.status, spoken = "Darkness Swallower ${s.distance} step${if (s.distance != 1) "s" else ""} away to the ${s.direction}. " +
+        "Escapes: ${s.escapes} of ${StalkerFloor.escapesNeeded}.", color = Danger)
+    Row(Modifier.fillMaxWidth()) {
+        for (d in listOf("north", "east", "south", "west")) {
+            OutlinedButton({ model.stalkerMove(d) }, Modifier.weight(1f).padding(2.dp).semantics { contentDescription = "Move $d" }) {
+                Text(d.replaceFirstChar { it.uppercase() })
+            }
+        }
+    }
+    if (s.distance <= 1) {
+        ActionButton("⚔ Turn and Fight", model::stalkerFight, spoken = "Turn and fight the Darkness Swallower", primary = true)
+    }
 }
 
 @Composable
