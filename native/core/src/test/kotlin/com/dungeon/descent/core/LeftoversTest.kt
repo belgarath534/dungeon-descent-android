@@ -85,6 +85,16 @@ class LeftoversTest {
         assertFalse(TimeDescender.victory(r, store, d4).second, "Chrono Armor only once")
     }
 
+    @Test fun deathMarchBossDropsALegendary() {
+        val r = Run(PlayerCharacter.create("D", "Warrior", "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
+        r.floor = 10
+        assertNull(RunModifiers.bossPrize(r, SeededDice(1u)), "no prize without Death March")
+        r.modifier = "deathmarch"
+        val prize = RunModifiers.bossPrize(r, SeededDice(1u))!!
+        assertTrue(prize.name.contains("Legendary") || prize.extra["rarity"].asString() == "legendary" || prize.desc.contains("Legendary"), prize.name)
+        assertTrue(r.inventory.contains(prize))
+    }
+
     @Test fun fullCorruptionLeavesALegendaryPrize() {
         val r = Run(PlayerCharacter.create("C", "Warrior", "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
         r.corruption = 60

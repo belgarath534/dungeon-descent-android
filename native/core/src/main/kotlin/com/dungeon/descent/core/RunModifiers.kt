@@ -61,4 +61,13 @@ object RunModifiers {
     fun firstStrikeCrit(run: Run) = has(run, "phantom")
     fun potionCost(item: Item, cost: Int, run: Run) =
         if (has(run, "goldcurse") && item.type in setOf("potion", "elixir", "heal", "sp-potion")) cost * 2 else cost
+
+    /** Death March: the boss also drops a legendary item for your level. */
+    fun bossPrize(run: Run, dice: Dice): Item? {
+        if (!has(run, "deathmarch")) return null
+        val legendary = Rarity.tiers.firstOrNull { it.id == "legendary" } ?: return null
+        val item = Inventory.equipment(maxOf(1, 1 + run.floor / 3), legendary, dice)
+        run.inventory.add(item)
+        return item
+    }
 }

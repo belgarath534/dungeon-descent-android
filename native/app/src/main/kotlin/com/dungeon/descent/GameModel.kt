@@ -1,0 +1,187 @@
+package com.dungeon.descent
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.dungeon.descent.core.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import java.io.File
+import java.time.LocalDate
+
+/** App-wide state: the save, the wallet and the character list (GameModel.swift). */
+class GameModel(context: Context) {
+    val store = AndroidStore(File(context.filesDir, "dd_store.json"))
+    val wallet = Wallet(store)
+    val achievements = AchievementBook(store, wallet)
+    val dailyQuests = DailyQuests(store)
+    private var roster = CharacterRoster(store)
+    val settings = Settings(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+
+    var characters by mutableStateOf<List<PlayerCharacter>>(emptyList()); private set
+    var gold by mutableIntStateOf(0); private set
+    var diamonds by mutableIntStateOf(0); private set
+    var rubies by mutableIntStateOf(0); private set
+
+    init {
+        wallet.onChange = { refresh() }
+        achievements.onUnlock = { list ->
+            HighScore.add("achievements", 250 * list.size, store)
+            for (a in list) Speech.announce("Achievement unlocked: ${a.name}. ${a.desc} Plus ${a.gold} gold and ${a.trophies} troph${if (a.trophies == 1) "y" else "ies"}.")
+        }
+        achievements.onEvent = { e ->
+            when (e) {
+                is GameEvent.EnemyKilled -> pass(BattlePass.Event.Kill(e.enemy.isElite, e.enemy.isBoss))
+                is GameEvent.FloorReached -> pass(BattlePass.Event.Floor)
+                is GameEvent.RunWon -> pass(BattlePass.Event.DungeonCleared)
+                is GameEvent.DailyQuestCompleted -> pass(BattlePass.Event.DailyQuest)
+                else -> {}
+            }
+        }
+        achievements.payOutstandingRewards()
+        Blacksmith.grantSorry(store)
+        refresh()
+    }
+
+    /** The Battle Pass hears everything the achievements do. */
+    fun pass(e: BattlePass.Event) {
+        val o = BattlePass.record(e, store)
+        if (o.lines.isNotEmpty()) Speech.announce(o.lines.joinToString(" "), 0.6)
+        if (o.newTier) refresh()
+    }
+
+    /** Only what changed is set again. */
+    fun refresh() {
+        // Copies (with their own extra), so a change made in place still shows as a change.
+        characters = roster.characters.map { it.copy(extra = it.extra.toMutableMap()) }
+        gold = wallet.gold
+        diamonds = wallet.diamonds
+        rubies = wallet.rubies
+    }
+
+    val isRosterFull get() = roster.isFull
+    fun saveNow() = store.writeNow()
+    fun unlockedDungeons() = roster.unlockedDungeons()
+
+    fun create(ch: PlayerCharacter): Boolean {
+        val ok = roster.add(ch) != null
+        refresh()
+        return ok
+    }
+
+    fun updateCharacter(index: Int, change: (PlayerCharacter) -> Unit) {
+        roster.update(index, change)
+        refresh()
+    }
+
+    /** The player deleted the character: it goes to The Graveyard. */
+    fun buryCharacter(index: Int) {
+        clearRun(index)
+        roster.bury(index)
+        refresh()
+    }
+
+    fun deleteCharacter(index: Int) {
+        clearRun(index)
+        roster.remove(index)
+        refresh()
+    }
+
+    val globalInventory get() = GlobalInventory(store)
+
+    // Saved runs: a run in progress is saved after every action, under its character's creation time.
+
+    private fun runKey(index: Int) = characters.getOrNull(index)?.let { "dd_swift_run_${it.created.toLong()}" }
+
+    fun savedRun(index: Int): Run? = runKey(index)?.let { store.getItem(it) }?.let { Run.decodeSaved(it) }
+
+    fun saveRun(run: Run, index: Int) {
+        val key = runKey(index) ?: return
+        store.setItem(key, GameJson.encodeToString(Run.serializer(), run))
+    }
+
+    fun clearRun(index: Int) { runKey(index)?.let { store.removeItem(it) } }
+
+    /** A run lost with all lives gone: The Graveyard gets an entry and the run's gear is kept. */
+    fun recordDeath(run: Run, killedBy: String) {
+        val d = LocalDate.now()
+        val ch = characters.firstOrNull { it.name == run.name }
+        val journal = ((ch?.extra?.get("journal") as? JsonArray)?.firstOrNull() as? JsonObject)?.get("text").asString() ?: ""
+        roster.addToGraveyard(JsonObject(mapOf(
+            "name" to JsonPrimitive(run.name), "cls" to JsonPrimitive(run.cls), "race" to JsonPrimitive(run.race),
+            "level" to JsonPrimitive((ch?.persistLevel ?: run.level).toDouble()),
+            "dungeon" to JsonPrimitive(run.dungeon), "difficulty" to JsonPrimitive(run.difficulty.id),
+            "killedBy" to JsonPrimitive(killedBy), "topFloor" to JsonPrimitive(run.floor.toDouble()),
+            "journal" to JsonPrimitive(journal),
+            "date" to JsonPrimitive("${d.monthValue}/${d.dayOfMonth}/${d.year}"),
+        )))
+        globalInventory.keepOnDeath(run)
+        checkLegends(run)
+    }
+
+    // Permanent rewards
+
+    private fun jsonObject(key: String): Map<String, kotlinx.serialization.json.JsonElement> =
+        store.getItem(key)?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: emptyMap()
+    private fun setJson(key: String, value: Map<String, kotlinx.serialization.json.JsonElement>) =
+        store.setItem(key, JsonObject(value).toString())
+
+    /** "dd_milestone_effects": how many times each permanent effect was earned. */
+    val milestoneEffects: Map<String, Int>
+        get() = jsonObject("dd_milestone_effects").mapNotNull { (k, v) -> v.asNumber()?.let { k to it.toInt() } }.toMap()
+
+    val mysteryCoins get() = jsParseInt(store.getItem("dd_mystery_coins")) ?: 0
+
+    fun addMysteryCoins(n: Int) {
+        val total = mysteryCoins + n
+        store.setItem("dd_mystery_coins", total.toString())
+        RaidSave.syncCoins(store, total)
+    }
+
+    /** checkLegends: the best run records, kept forever ("dd_legends"). */
+    fun checkLegends(r: Run) {
+        val l = jsonObject("dd_legends").toMutableMap()
+        fun num(key: String, field: String) = (l[key] as? JsonObject)?.get(field).asNumber() ?: -1.0
+        val who = mapOf("name" to JsonPrimitive(r.name), "cls" to JsonPrimitive(r.cls), "race" to JsonPrimitive(r.race),
+            "dungeon" to JsonPrimitive(r.dungeon))
+        var changed = false
+        if (r.kills > num("bestKills", "kills")) {
+            l["bestKills"] = JsonObject(who + mapOf("kills" to JsonPrimitive(r.kills.toDouble()), "diff" to JsonPrimitive(r.difficulty.id))); changed = true
+        }
+        if (r.gold > num("bestGold", "gold")) { l["bestGold"] = JsonObject(who + ("gold" to JsonPrimitive(r.gold.toDouble()))); changed = true }
+        if (r.floor > num("deepestFloor", "floor")) { l["deepestFloor"] = JsonObject(who + ("floor" to JsonPrimitive(r.floor.toDouble()))); changed = true }
+        if (r.bestHit > 0 && r.bestHit > num("bestDmg", "dmg")) { l["bestDmg"] = JsonObject(who + ("dmg" to JsonPrimitive(r.bestHit.toDouble()))); changed = true }
+        if (changed) setJson("dd_legends", l)
+    }
+
+    /** recordDungeonFirstClear: the first character to finish each dungeon. */
+    fun recordFirstClear(r: Run) {
+        val l = jsonObject("dd_legends").toMutableMap()
+        val fc = (l["firstClears"] as? JsonObject)?.toMutableMap() ?: mutableMapOf()
+        if (fc[r.dungeon] != null) return
+        val d = LocalDate.now()
+        fc[r.dungeon] = JsonObject(mapOf("name" to JsonPrimitive(r.name), "cls" to JsonPrimitive(r.cls), "race" to JsonPrimitive(r.race),
+            "date" to JsonPrimitive("${d.year}-${d.monthValue}-${d.dayOfMonth}")))
+        l["firstClears"] = JsonObject(fc)
+        setJson("dd_legends", l)
+    }
+}
+
+/** Player settings (AppSettings on the iPhone). */
+class Settings(private val prefs: SharedPreferences) {
+    private fun flag(key: String, fallback: Boolean = true) = prefs.getBoolean(key, fallback)
+    fun set(key: String, on: Boolean) = prefs.edit().putBoolean(key, on).apply()
+
+    val classTraits get() = flag("class_traits")
+    val verboseRooms get() = flag("verbose_rooms")
+    val combatAnnouncements get() = flag("combat_announcements")
+    /** Combat read as "Hit 12. Took 5. HP 40 of 90. Skeleton 22." instead of sentences. */
+    val briefCombat get() = flag("brief_combat", false)
+    val haptics get() = flag("haptics")
+}

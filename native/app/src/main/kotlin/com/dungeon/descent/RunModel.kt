@@ -1,0 +1,1423 @@
+package com.dungeon.descent
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.dungeon.descent.core.*
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.LocalDate
+import java.time.LocalTime
+
+/**
+ * One dungeon run in progress (RunModel.swift). Saved after every action so it
+ * survives the app being closed.
+ *
+ * Not here yet (each needs its own screen first): the Stalker floor, the
+ * Conductor's hall, Hunter Mode, 3D Mode, the Time Descender's Clock, the
+ * Medusa choice, boss riddles, the Abyssal rhythm, the Echo Chamber's notes,
+ * the boss timer, the Blacksmith and Home in a run, guns and spells.
+ * The rules for all of them are in :core already.
+ */
+class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
+    enum class Phase { exploring, fighting, floorCleared, shopping, event, victory, defeat }
+
+    /** The run. Kotlin's Run is changed in place, so [version] tells the screens to look again. */
+    var run: Run; private set
+    var version by mutableIntStateOf(0); private set
+    var phase by mutableStateOf(Phase.exploring); private set
+    val log = mutableStateListOf<String>()
+    var roomTitle by mutableStateOf(""); private set
+    var roomText by mutableStateOf(""); private set
+    var shop by mutableStateOf<List<Inventory.ShopItem>>(emptyList()); private set
+    /** The room's event box: what just happened. */
+    var eventText by mutableStateOf(""); private set
+    /** Set on a level-up until the player leaves the Level Up panel. */
+    var levelUp by mutableStateOf<Int?>(null)
+    /** 12.0.2: the Level Up panel opened only to spend points. */
+    var pointsOnly by mutableStateOf(false); private set
+    /** 12.1: the Boss Retry offer. */
+    var bossRetry by mutableStateOf<BossRetryOffer?>(null); private set
+    var characterGone by mutableStateOf(false); private set
+    var killer by mutableStateOf(""); private set
+
+    data class BossRetryOffer(val penalty: Int, val boss: String, val killedBy: String, val spoken: String)
+
+    private val dice = SystemDice()
+    private var movePrefix = ""
+    /** HP and bag size when the last action finished, to notice a drop to a quarter of your HP. */
+    private var lastHp = 0
+
+    private val achievements get() = game.achievements
+    private val settings get() = game.settings
+    val character: PlayerCharacter get() = game.characters.getOrNull(characterIndex) ?: startCharacter
+    private val startCharacter: PlayerCharacter = game.characters.getOrNull(characterIndex)
+        ?: PlayerCharacter.create("Wanderer", "Warrior", "Human", "Blacksmith", GameData.dungeons[0], Difficulty.WANDERER)
+
+    init {
+        val saved = if (resume) game.savedRun(characterIndex) else null
+        if (saved != null) {
+            // 12.5: shared gear that grew while this run waited comes along.
+            val grown = game.globalInventory.refresh(saved)
+            run = saved
+            phase = when {
+                saved.inCombat -> Phase.fighting
+                saved.pendingEvent != null || saved.echo != null -> Phase.event
+                saved.roomsOnFloor >= saved.floorRoomsNeeded && saved.roomsOnFloor > 0 &&
+                    !(saved.floor >= Challenges.bossFloor(saved) && saved.difficulty != Difficulty.ENDLESS) -> Phase.floorCleared
+                else -> Phase.exploring
+            }
+            roomTitle = Rooms.floorName(saved.floor, saved.dungeon)
+            add("Run resumed on floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}.")
+            if (grown.isNotEmpty()) add("🔨 Your gear caught up with your other heroes: " + grown.joinToString(", ") + ".")
+            lastHp = saved.hp
+            Speech.announce("Run resumed. ${roomTitle}, floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}." +
+                (pendingEvent?.let { " ${it.title}. ${it.text} " + it.choices.joinToString(" or ") + "." } ?: "") +
+                (saved.enemy?.takeIf { saved.inCombat }?.let { " Fighting ${it.name}, ${it.hp} HP." } ?: ""), 0.8)
+        } else {
+            run = newRun()
+            begin()
+        }
+    }
+
+    // MARK: Starting a run
+
+    /** A fresh run for the character: start bonuses, saved items and gear, starting skill and the first floor's plan. */
+    private fun newRun(): Run {
+        val ch = game.characters[characterIndex]
+        val r = Run(ch, game.wallet.gold)
+        // 12.2: a cleared dungeon played again starts at floor 1.
+        if (ch.completed && r.floor != 1) {
+            r.floor = 1
+            r.floorRoomsNeeded = Rooms.roomsNeeded(1, r.difficulty, dice = dice)
+        }
+        // Saved items first: loading them replaces the bag.
+        game.globalInventory.loadInto(r)
+        r.applyStartBonuses(game.wallet)
+        r.startNotes += Legacy.start(r, ch)
+        val spent = Progression.savedSpend(ch)
+        if (r.level > 1) {
+            val used = Progression.restore(r, spent)
+            r.startNotes += if (used > 0)
+                "📊 Your $used spent level point${if (used == 1) "" else "s"} stay on your stats. ${r.levelPoints} to spend."
+            else "📊 Level ${r.level}: ${r.levelPoints} level points to spend."
+        } else if (spent.isNotEmpty()) {
+            game.updateCharacter(characterIndex) { it.extra.remove("lpSpent") }
+        }
+        r.startNotes += Prestige.start(r, ch)
+        r.startNotes += Professions.start(r, r.prof)
+        BossRelics.start(r)
+        r.startNotes += Races.start(r, settings.classTraits, game.wallet)
+        DailyChallenge.start(r, game.store, game.wallet)?.let { r.startNotes += it }
+        ClassTraits.start(r, settings.classTraits)?.let { r.startNotes += it }
+        r.applyMilestoneBuffs(game.milestoneEffects)
+        r.event = Events.active()
+        r.startNotes += Events.applyNextRun(r, game.store)
+        r.festivalGhost = Festival.ghost(game.store, dice)
+        val brewed = Alchemy.collect(r, game.store)
+        if (brewed > 0) r.startNotes += "🧪 $brewed crafted potion${if (brewed == 1) "" else "s"} from your Alchemy Table added to inventory."
+        r.minion = Home.activeMinion(game.store)
+        r.skillLevels = Home.skillLevels(game.store)
+        r.learnedSpells = Spells.learned(ch)
+        Home.resetSleep(game.store)
+        CoinShop.apply(CoinShop.owned(game.store), r, dice, game.wallet)
+        CoinShop.applyMastery(game.store, r)
+        r.startNotes += DailyDeals.applyDungeon(game.store, r, game.wallet)
+        achievements.trackGlobal("runsStarted")
+        Weather.start(r, dice)
+        ClassTraits.shapeWeather(r)
+        RunModifiers.start(r, game.store, game.wallet, dice)
+        Multiclass.start(r, ch)
+        Skills.start(r, dice)
+        Skills.offerRepick(r, dice)
+        if (r.floor >= Challenges.bossFloor(r) && r.difficulty != Difficulty.ENDLESS) r.floorRoomsNeeded = 1
+        Encounters.planFloor(r, dice)
+        r.graves = Graves.forRun(r.dungeon, game.store)
+        r.hpAtFloorStart = r.hp
+        r.startedAt = System.currentTimeMillis() / 1000.0
+        game.updateCharacter(characterIndex) { it.extra.remove("carryLevel"); it.extra.remove("carryXp") }
+        return r
+    }
+
+    private fun begin() {
+        val r = run
+        journal("Descended into ${r.dungeon} on ${r.difficulty.id} difficulty.")
+        roomTitle = Rooms.floorName(r.floor, r.dungeon)
+        roomText = ""
+        add("Descended into ${r.dungeon} on ${r.difficulty.id} difficulty${if (r.ngPlus) ", New Game+ ${r.ngPlusCount ?: 1}" else ""}${if (r.hardcore) ", Hardcore" else ""}.")
+        add("Floor ${r.floor}: $roomTitle. ${r.lives} ${if (r.lives == 1) "life" else "lives"}.")
+        Skills.unlocked(r).firstOrNull()?.let { add("✨ Starting skill: ${it.name}. ${it.desc}") }
+        r.startNotes.forEach { add(it) }
+        r.minion?.let { add("👾 ${it.name} fights beside you.") }
+        if (r.name.trim().lowercase() in listOf("leo", "leonardo")) {
+            add("⚔ Leo enters the dungeon. The dungeon does not know what is coming.")
+            Speech.announce("Leo. The dungeon has heard this name before. It fears it.", 3.5)
+        }
+        var spoken = "Descended into ${r.dungeon}. Floor ${r.floor}, $roomTitle. ${r.lives} ${if (r.lives == 1) "life" else "lives"}."
+        r.weather?.let { add(it.announcement); spoken += " " + it.announcement }
+        RunModifiers.modifier(r.modifier)?.let { m ->
+            add("🎲 Run modifier: ${m.icon} ${m.name}. ${m.desc}")
+            spoken += " Run modifier. ${m.name}. ${m.desc}"
+        }
+        add("✦ Daily quest: ${game.dailyQuests.summary}")
+        lastHp = r.hp
+        persist()
+        bump()
+        Speech.announce(spoken, 0.8)
+    }
+
+    val isBossFloor get() = run.floor >= Challenges.bossFloor(run) && run.difficulty != Difficulty.ENDLESS
+    val isChallenge get() = run.gauntletStage != null || run.dailyKey != null || run.weeklyKey != null || run.communityDungeon != null
+    val canWander get() = run.floor < 9
+    val canContinueJourney: Boolean get() {
+        val i = GameData.dungeons.indexOf(run.dungeon)
+        return i >= 0 && i < GameData.dungeons.size - 1
+    }
+    private val hour get() = LocalTime.now().hour
+
+    // MARK: Exploring
+
+    val pendingEvent: Encounters.Event? get() = run.pendingEvent?.let { Encounters.event(it, run) }
+
+    /** The compass buttons: any direction leads to the next room. */
+    fun move(dir: String) {
+        if (phase == Phase.event) {
+            pendingEvent?.let { Speech.announce("Choose what to do first. ${it.title}: " + it.choices.joinToString(" or ") + ".") }
+            return
+        }
+        if (phase != Phase.exploring) return
+        movePrefix = "Moving $dir. "
+        enterRoom()
+    }
+
+    fun enterRoom() {
+        if (phase != Phase.exploring) return
+        val r = run
+        val d = dice
+        r.roomsOnFloor += 1
+        r.totalRooms += 1
+        r.searched = false
+        r.sp = minOf(r.maxSp, r.sp + 2)
+        BossRelics.roomHeal(r)?.let { add(it) }
+        Subclasses.onRoom(r)?.let { add(it) }
+        ClassTraits.onRoom(r)?.let { add(it) }
+        roomTitle = Rooms.floorName(r.floor, r.dungeon)
+        roomText = Rooms.description(r, d)
+        val label = "Room ${r.roomsOnFloor} of ${r.floorRoomsNeeded}."
+        var spoken = if (settings.verboseRooms) "$label $roomText" else label
+
+        r.weather?.let { w ->
+            if (w.roomHpLoss > 0) {
+                r.hp = maxOf(1, r.hp - w.roomHpLoss)
+                val line = "🌡️ ${w.name} — minus ${w.roomHpLoss} HP from the conditions."
+                add(line); spoken += " $line"
+            }
+        }
+        if ((r.sky?.poison ?: 0) > 0) {
+            val lines = mutableListOf<String>()
+            SkyRuins.tickPoison(r, false, lines)
+            lines.forEach { add(it) }
+            spoken += " " + lines.joinToString(" ")
+        }
+        if (r.poisonTurns > 0) {
+            val lines = mutableListOf<String>()
+            Combat.tickEffects(r, lines)
+            lines.forEach { add(it) }
+            spoken += " " + lines.joinToString(" ")
+            if (r.isDead) { playerDied("poison", spoken); return }
+        }
+
+        if (isBossFloor && r.roomsOnFloor >= r.floorRoomsNeeded && !r.guardianDone) {
+            // An Elite Guardian blocks the way to the boss.
+            val g = Combat.eliteGuardian(r, d)
+            Combat.begin(r, g).forEach { add(it) }
+            val msg = "⚡ ELITE GUARDIAN — ${g.name} stands between you and the final chamber. It is significantly stronger than its kin."
+            add(msg)
+            roomText = msg
+            spoken += " Elite Guardian encountered on floor ${r.floor}. ${g.name} blocks the path to the boss. HP: ${g.hp}. Defeat it to face the final boss."
+            finish(Phase.fighting, spoken + thirdEye(r))
+            return
+        }
+        if (isBossFloor && r.roomsOnFloor >= r.floorRoomsNeeded) {
+            val boss = Combat.nextBoss(r, d)
+            Combat.begin(r, boss).forEach { add(it) }
+            add("${boss.icon} ${boss.name} rises before you. ${boss.hp} HP.")
+            spoken += " ${boss.name} rises before you. ${boss.hp} HP." + thirdEye(r)
+            finish(Phase.fighting, spoken)
+            return
+        }
+
+        // A wandering NPC (once a run) or Friday the 13th's Black Box.
+        if (!isBossFloor) {
+            val id = SpecialEncounters.npc(r, d) ?: SpecialEncounters.blackBox(r, d)
+            val ev = id?.let { Encounters.event(it) }
+            if (id != null && ev != null) {
+                r.pendingEvent = id
+                add("$label ${ev.title} — ${ev.text}")
+                finish(Phase.event, spoken + " ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
+                return
+            }
+        }
+
+        Encounters.plannedRoom(r)?.let { special ->
+            roomTitle = "${special.icon} ${special.name}"
+            roomText = special.desc
+            val out = Encounters.enterSpecial(special, r, d, game.wallet, game.store)
+            add("$label ${out.message}")
+            val said = "$label ${special.name}. ${special.desc} ${out.message}"
+            val enemy = out.enemy
+            when {
+                enemy != null -> {
+                    Combat.begin(r, enemy).forEach { add(it) }
+                    finish(Phase.fighting, said + " ${enemy.hp} HP." + thirdEye(r))
+                }
+                out.openShop && Impossible.noMerchant(r, r.floor) -> {
+                    add("💀 Impossible: the merchant is gone before you reach them.")
+                    finish(Phase.exploring, "$said Impossible: no merchant on floors 4 to 6.")
+                }
+                out.openShop -> {
+                    shop = Inventory.shopStock(r, d)
+                    finish(Phase.shopping, "$said You have ${r.gold} gold.")
+                }
+                else -> finishQuietRoom(said + questFound(r, out.item, out.gold))
+            }
+            return
+        }
+
+        // 12.3: the Sky Ruins' killer plants and wind.
+        SkyRuins.hazard(r, d)?.let { id ->
+            Encounters.event(id)?.let { ev ->
+                r.pendingEvent = id
+                add("$label ${ev.title} — ${ev.text}")
+                finish(Phase.event, spoken + " ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
+                return
+            }
+        }
+
+        when (Rooms.next(r, d)) {
+            Rooms.Outcome.fight -> fightRoom(r, label, spoken)
+            Rooms.Outcome.loot -> {
+                val find = Inventory.lootRoom(r, d, game.wallet)
+                add("$label ${find.message}")
+                if (find.mysteryCoin) game.addMysteryCoins(1)
+                finishQuietRoom(spoken + " " + find.message + questFound(r, find.item, find.gold))
+            }
+            Rooms.Outcome.event -> {
+                val ev = Encounters.rollEvent(r, d)
+                if (ev != null && ShadowEvents.securityDirection(ev.id) == null) {
+                    r.pendingEvent = ev.id
+                    add("$label ${ev.title} — ${ev.text}")
+                    finish(Phase.event, spoken + " Special event: ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
+                } else {
+                    add("$label $roomText")
+                    finishQuietRoom(spoken)
+                }
+            }
+        }
+    }
+
+    private fun fightRoom(r: Run, label: String, spoken0: String) {
+        val d = dice
+        var spoken = spoken0
+        // The Hollow: the Weeping Child or the Weeping Mother instead of a fight.
+        val hollow = HollowEvents.encounter(r, settings.classTraits, d)
+        hollow.first?.let { line ->
+            add("$label $line")
+            achievements.increment("wepingChildSoothed")
+            achievements.check()
+            finishQuietRoom("$spoken $line")
+            return
+        }
+        hollow.second?.let { id ->
+            Encounters.event(id)?.let { ev ->
+                r.pendingEvent = id
+                add("$label ${ev.title} — ${ev.text}")
+                finish(Phase.event, spoken + " ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
+                return
+            }
+        }
+        SpecialEncounters.easterBunny(r, earnedSpirits, d)?.let { id ->
+            Encounters.event(id)?.let { ev ->
+                r.pendingEvent = id
+                add("$label ${ev.title} — ${ev.text}")
+                finish(Phase.event, spoken + " ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
+                return
+            }
+        }
+        // The Chimera: three parts, each its own target.
+        Chimera.spawn(r, game.store, d)?.let { parts ->
+            val name = Chimera.name(parts)
+            Combat.beginAmbush(r, parts).forEach { add(it) }
+            val list = parts.joinToString(" ") { "${it.name}, ${it.hp} HP, ${it.desc ?: ""}" }
+            add("$label $name appears!")
+            finish(Phase.fighting, spoken + " $name appears! Three parts, each attacks on its own. $list Choose a part to target with the target buttons.")
+            return
+        }
+        // 20% of fights from floor 3 are ambushes; every fight is on Ambush Day.
+        if (r.floor >= 3 && (r.event == "ambushday" || d.chance(0.20))) {
+            startAmbush(r, label)?.let { line ->
+                finish(Phase.fighting, "$spoken $line")
+                return
+            }
+        }
+        val enemy = Combat.nextEnemy(r, d)
+        ClassTraits.talksDown(r, enemy, d)?.let { line ->
+            add("$label $line")
+            finish(Phase.exploring, "$spoken $line")
+            return
+        }
+        val opening = Combat.begin(r, enemy)
+        opening.forEach { add(it) }
+        val ability = sentence(enemy.desc ?: "A powerful foe.")
+        CommunityEnemies.announcement(enemy)?.let { stirs ->
+            add("$label ${enemy.icon} $stirs ${enemy.hp} HP.")
+            finish(Phase.fighting, spoken + " $stirs ${enemy.hp} HP." + thirdEye(r))
+            return
+        }
+        add(if (enemy.isElite) "$label ★ ELITE: ${enemy.icon} ${enemy.name} — $ability ${enemy.hp} HP."
+            else "$label ${enemy.icon} A ${enemy.name} attacks! ${enemy.hp} HP.")
+        spoken += if (enemy.isElite) " Elite enemy! ${enemy.name}. $ability ${enemy.hp} HP." else " A ${enemy.name} attacks! ${enemy.hp} HP."
+        spoken += thirdEye(r)
+        if (NewFoes.isNew(enemy)) spoken += " " + opening.joinToString(" ")
+        finish(Phase.fighting, spoken)
+    }
+
+    private fun startAmbush(r: Run, label: String): String? {
+        val foes = Combat.ambushers(r, dice) ?: return null
+        Combat.beginAmbush(r, foes).forEach { add(it) }
+        val names = foes.joinToString(", ") { "${it.name} (${it.hp} HP)" }
+        val line = "$label Ambush! ${foes.size} enemies attack: $names. Use the target buttons to choose who to hit."
+        add("⚔ $line")
+        return line
+    }
+
+    fun chooseEvent(choice: Int) {
+        if (phase != Phase.event || run.echo != null) return
+        val r = run
+        val d = dice
+        val levelBefore = r.level
+        val talkedToJulio = r.pendingEvent == "julio" && choice == 0
+        if (talkedToJulio) achievements.record(GameEvent.JulioMet)
+        val studied = r.pendingEvent == "inscription" && choice == 0 && r.dungeon == "The Sunken Archives"
+        val out = Encounters.choose(choice, r, d, game.wallet, achievements.stat("julioFound").toInt(), game.store)
+        if (studied && !out.retry) quest(r, "fragment")
+        var pageLine = ""
+        if (studied && !out.retry) SunkenPages.next(game.store)?.let { (page, n) ->
+            add("📜 ${page.name} ($n of ${SunkenPages.all.size}): ${page.text}")
+            pageLine = " Among the inscriptions you find a page: ${page.name}. ${page.text}"
+        }
+        if (out.retry) {
+            // A requirement wasn't met: nothing happened, choose again.
+            Speech.announce(out.message)
+            return
+        }
+        add(out.message)
+        // 12.5: an event with a second step (choosing what to leave at a grave).
+        r.pendingEvent?.let { id ->
+            Encounters.event(id, r)?.let { next ->
+                add("${next.title} — ${next.text}")
+                finish(Phase.event, out.message + " ${next.title}. ${next.text} " + next.choices.joinToString(" or ") + ".")
+                return
+            }
+        }
+        out.spirit?.let { if (it !in earnedSpirits) earnSpirit(it) }
+        var fragLine = ""
+        if (talkedToJulio) JulioFragments.collect(game.store, d)?.let { jf ->
+            fragLine = " Julio hands you something as you talk. ${jf.fragment.text} You have ${jf.count} of ${JulioFragments.all.size} of his fragments."
+            add("🏷️ Julio fragment: ${jf.fragment.text} (${jf.count} of ${JulioFragments.all.size})")
+            if (jf.storyUnlocked) {
+                fragLine += " That's all of them. Julio's story is unlocked in the Chronicles Library."
+                add("📖 Julio's story is unlocked in the Chronicles Library.")
+                achievements.increment("julioStoryUnlocked")
+                achievements.check()
+            }
+        }
+        out.stat?.let { achievements.increment(it); achievements.check() }
+        if (r.level > levelBefore) leveledUp(r)
+        if (out.playerDied) { playerDied("a mimic", out.message); return }
+        out.enemy?.let { enemy ->
+            Combat.begin(r, enemy).forEach { add(it) }
+            finish(Phase.fighting, out.message + " ${enemy.name}, ${enemy.hp} HP." + thirdEye(r))
+            return
+        }
+        if (out.skyFall) {
+            Speech.announce(out.message)
+            phase = Phase.floorCleared
+            descend()
+            return
+        }
+        if (out.skyCarried) {
+            Speech.announce(out.message)
+            phase = Phase.exploring
+            enterRoom()
+            return
+        }
+        finishQuietRoom(out.message + fragLine + pageLine + questFound(r, out.item, out.gold))
+    }
+
+    /** Third Eye (Coin Shop): the enemy's exact HP, attack and special ability before the fight. */
+    private fun thirdEye(r: Run): String {
+        val e = r.enemy
+        if (!r.has("cu-third-eye") || e == null) return ""
+        val special = GameContent.shared.enemySpecials[e.name]?.let { ". ${it.name}" } ?: ""
+        val line = "Third Eye. ${e.name}. ${e.hp} HP. Attack ${e.atk.first} to ${e.atk.last}$special."
+        add("👁 $line")
+        return " $line"
+    }
+
+    // MARK: Daily quest
+
+    private fun quest(r: Run, type: String, amount: Int = 1) = questDone(r, game.dailyQuests.report(type, amount))
+
+    private fun questDone(r: Run, done: DailyQuest?): String {
+        val q = done ?: return ""
+        DailyQuests.payReward(q, r, game.wallet)
+        achievements.record(GameEvent.DailyQuestCompleted)
+        val msg = "Daily quest complete! ${q.desc} Reward: ${q.reward}!"
+        add("✦ $msg")
+        return " $msg"
+    }
+
+    private fun questFound(r: Run, item: Item?, gold: Int): String {
+        var said = ""
+        if (item != null && item.type != "gem") said += quest(r, "loot")
+        if (gold > 0) said += quest(r, "gold", gold)
+        return said
+    }
+
+    private fun floorCompleteLine(r: Run): String {
+        val f = r.floorStats
+        return "Floor ${r.floor} complete. Kills: ${f.kills}. Best hit: ${f.bestHit}. Gold earned: ${maxOf(0, r.gold - f.goldStart)}. Choose to descend or wander."
+    }
+
+    private fun floorDone(r: Run) {
+        achievements.record(GameEvent.FloorCleared(r.hp >= r.hpAtFloorStart))
+    }
+
+    private fun finishQuietRoom(spoken: String) {
+        val r = run
+        if (r.roomsOnFloor >= r.floorRoomsNeeded) {
+            floorDone(r)
+            add("Floor ${r.floor} complete.")
+            finish(Phase.floorCleared, spoken + " " + floorCompleteLine(r))
+        } else finish(Phase.exploring, spoken)
+    }
+
+    fun search() {
+        if (phase != Phase.exploring && phase != Phase.floorCleared) return
+        val r = run
+        val fresh = !r.searched
+        val find = Inventory.search(r, dice, game.wallet)
+        add(find.message)
+        var q = if (find.playerDied) "" else questFound(r, find.item, find.gold)
+        if (fresh && !find.playerDied) q += searchDrops(r)
+        if (find.playerDied) { playerDied(find.trap ?: "a trap", find.message); return }
+        persist()
+        bump()
+        Speech.announce(find.message + q)
+    }
+
+    private fun searchDrops(r: Run): String {
+        var said = ""
+        Drops.rollEnchanter(r, dice)?.let {
+            game.globalInventory.add(it)
+            add("✨ Enchanter dropped! Use at the Blacksmith to upgrade for free.")
+            said += " Enchanter found! Rare crystal — grants 3 free weapon upgrades at the Blacksmith."
+        }
+        Drops.spiritOrb(earnedSpirits, dice)?.let { sp ->
+            earnSpirit(sp.id)
+            add("✨ Spirit Orb Found! You discovered ${sp.icon} ${sp.name}. Activate it from Spirits.")
+            said += " Spirit Orb found! ${sp.name} has been added to your spirits."
+        }
+        return said
+    }
+
+    // MARK: Fighting
+
+    fun act(action: PlayerAction, bomb: Boolean = false) {
+        if (phase != Phase.fighting) return
+        if (action == PlayerAction.defend && RunModifiers.noDefend(run)) { Speech.announce("Cannot defend in Berserk Mode."); return }
+        if (action == PlayerAction.flee && !ClassTraits.canFlee(run)) {
+            add("No Retreat — Berserkers cannot flee.")
+            Speech.announce("No Retreat. Berserkers do not run.")
+            return
+        }
+        val r = run
+        val options = Combat.Options(settings.classTraits)
+        val result = if (bomb) Combat.throwBomb(r, dice, options) else Combat.takeTurn(r, action, dice, options)
+        if (!result.acted) return
+        if (r.fight.stolenGold > 0) {
+            game.wallet.spendGold(minOf(game.wallet.gold, r.fight.stolenGold))
+            r.fight.stolenGold = 0
+        }
+        track(r, result)
+        result.log.forEach { add(it) }
+        var spoken = result.log.firstOrNull() ?: ""
+        spoken += rewardFallen(result.alsoDefeated, r)
+        if (result.bossPhaseMessage != null) spoken = result.log.joinToString(" ")
+        var questLine = ""
+        if (result.crit) { questLine += quest(r, "crits"); achievements.trackGlobal("totalCrits") }
+        if ((result.enemyDamage ?: 0) > 0 && r.hp in 1..10) questLine += quest(r, "survive")
+        spoken += questLine
+        if (afterTurn(result, spoken)) return
+        result.announcement?.let { if (result.bossPhaseMessage == null) spoken += " $it" }
+        if (NewFoes.isNew(r.enemy)) { /* listening enemies always speak */ }
+        else if (!settings.combatAnnouncements && result.bossPhaseMessage == null) spoken = questLine
+        else if (settings.briefCombat && result.bossPhaseMessage == null) spoken = brief(action, result, r) + questLine
+        finish(Phase.fighting, spoken)
+    }
+
+    /** Fled, enemy fled, enemy died or you died. True when the turn's outcome was handled. */
+    private fun afterTurn(result: TurnResult, spoken: String): Boolean {
+        val r = run
+        when {
+            result.fled -> {
+                finish(if (r.roomsOnFloor >= r.floorRoomsNeeded) Phase.floorCleared else Phase.exploring, result.announcement ?: "You fled.")
+            }
+            result.enemyFled -> enemyFled(result, spoken)
+            result.enemyDied && (result.defeated ?: r.enemy) != null -> enemyDefeated(result.defeated ?: r.enemy!!, spoken, result)
+            result.playerDied -> playerDied(r.enemy?.name ?: "the dungeon", spoken)
+            else -> return false
+        }
+        return true
+    }
+
+    fun target(index: Int) {
+        if (phase != Phase.fighting) return
+        val r = run
+        if (index !in r.foes.indices) return
+        Combat.retarget(r, index)
+        bump()
+        persist()
+        r.enemy?.let { Speech.announce("Targeting ${it.name}, ${it.hp} HP.") }
+    }
+
+    /** Gold, XP and the bestiary for ambushers that fell on their own turn. */
+    private fun rewardFallen(fallen: List<Enemy>, r: Run): String {
+        var said = ""
+        for (e in fallen) {
+            val reward = Progression.rewardKill(r, e, dice, game.wallet)
+            if (reward.mysteryCoins > 0) game.addMysteryCoins(reward.mysteryCoins)
+            add(reward.message)
+            said += " " + reward.message
+            achievements.record(GameEvent.EnemyKilled(e, r))
+            if (reward.levelsGained > 0) { levelUp = r.level; achievements.record(GameEvent.LevelReached(r.level)) }
+            said += craftingDrops(e, r)
+        }
+        return said
+    }
+
+    /** Forge materials and alchemy ingredients from a kill. */
+    private fun craftingDrops(e: Enemy, r: Run): String {
+        var said = ""
+        Drops.rollEnchanter(r, dice)?.let {
+            game.globalInventory.add(it)
+            add("✨ Enchanter dropped! Use at the Blacksmith to upgrade for free.")
+            said += " Enchanter found!"
+        }
+        if (Drops.firework(r, dice)) {
+            add("🎆 A Firework dropped from the enemy!")
+            said += " Firework found. Use it in combat for massive damage."
+        }
+        WeaponForge.drop(r.floor, game.store, dice)?.let { m ->
+            add("📦 Material dropped: ${m.icon} ${m.name}!")
+            said += " Forge material: ${m.name}."
+        }
+        Alchemy.drop(e, game.store, dice)?.let { i ->
+            add("🧪 Found: ${i.icon} ${i.name} (Alchemy ingredient)")
+            said += " Alchemy ingredient: ${i.name}."
+        }
+        return said
+    }
+
+    private fun enemyDefeated(e: Enemy, spoken: String, result: TurnResult? = null) {
+        result?.rubiesGained?.let { if (it > 0) game.wallet.addRubies(it) }
+        DamageTypes.remember(run, game.store)
+        result?.achievements?.takeIf { it.isNotEmpty() }?.let { list -> list.forEach { achievements.increment(it) }; achievements.check() }
+        val r = run
+        Familiar.afterWin(r, Familiar.load(game.store))?.let { (line, gold) ->
+            if (gold > 0) game.wallet.addGold(gold)
+            add(line)
+            Speech.announce(line, 2.6)
+        }
+        val reward = Progression.rewardKill(r, e, dice, game.wallet)
+        add(reward.message)
+        var dropLine = ""
+        r.weather?.let { w ->
+            if (w.hpPerKill > 0 && r.hp < r.maxHp) {
+                r.hp = minOf(r.maxHp, r.hp + w.hpPerKill)
+                add("${w.icon} ${w.name} — plus ${w.hpPerKill} HP from the kill.")
+            }
+        }
+        HollowEvents.onKill(e, r)?.let { line ->
+            add(line); dropLine += " $line"
+            achievements.increment("musicBoxDefeated")
+        }
+        Inventory.equipmentDrop(r, dice)?.let { drop ->
+            add("🎁 Found: ${drop.icon} ${drop.name} Level ${drop.level ?: 1}! Check inventory.")
+            dropLine = " Item found. ${drop.name} Level ${drop.level ?: 1}. Open inventory to equip it."
+        }
+        dropLine += craftingDrops(e, r)
+        Spells.drop(r, dice)?.let { scroll ->
+            val rarity = scroll.extra["rarity"].asString() ?: "common"
+            add("📜 ${scroll.name} dropped! [${rarity.uppercase()}]")
+            dropLine += " Spell scroll dropped! ${scroll.name}. $rarity rarity. Check your inventory."
+        }
+        achievements.record(GameEvent.EnemyKilled(e, r))
+        if (reward.gold > 0) achievements.trackGlobal("totalGold", reward.gold.toDouble())
+        game.checkLegends(r)
+        if (reward.levelsGained > 0) achievements.record(GameEvent.LevelReached(r.level))
+        var said = "$spoken ${reward.message}$dropLine"
+        HighScore.add("enemy_kills", 10, game.store)
+        if (e.isElite) HighScore.add("elite_kills", 150, game.store)
+        if (e.isBoss) { HighScore.add("boss_kills", 500, game.store); HighScore.add("dungeon_clears", 1000, game.store) }
+        said += quest(r, "kills")
+        if (e.isElite) said += quest(r, "elite")
+        if (reward.gold > 0) said += quest(r, "gold", reward.gold)
+        if (r.fight.damageTaken == 0) said += quest(r, "nodmg")
+        if (e.isBoss) journal("Defeated ${e.name} — the dungeon boss falls. Gold: ${r.gold}. Enemies slain: ${r.kills}.")
+        else if (r.kills % 5 == 0) journal("Reached ${r.kills} kills. Still standing. HP: ${r.hp}/${r.maxHp}.")
+        if (e.isBoss) {
+            said += quest(r, "boss")
+            if (r.dungeon == "The Hollow") said += quest(r, "hollow")
+            BossRelics.drop(r)?.let { relic ->
+                add("🏆 ${relic.icon} Boss drops: ${relic.name}! ${relic.desc}")
+                said += " Boss relic acquired! ${relic.name}. ${relic.desc}"
+            }
+        }
+        if (reward.levelsGained > 0) said += leveledUp(r)
+        // Spirit on-kill effects, and the chance of an elite spirit.
+        val spiritLines = mutableListOf<String>()
+        val found = Spirits.kill(r, dice, spiritLines)
+        if (found > 0) game.wallet.addGold(found)
+        spiritLines.forEach { add(it) }
+        CustomSpirits.killDrop(game.store, dice)?.let { frag ->
+            add(frag)
+            val n = CustomSpirits.fragments(game.store)
+            if (n == 1 || n == CustomSpirits.COST) said += " $frag"
+        }
+        Events.awardOnKill(r, game.store, dice)?.let { cur ->
+            add("${cur.icon} +1 ${cur.name}")
+            said += " Plus one ${cur.name}."
+        }
+        if (e.isElite) Spirits.eliteReward(earnedSpirits, dice)?.let { sp ->
+            earnSpirit(sp.id)
+            add("★ Elite Spirit: ${sp.icon} ${sp.name} unlocked! ${sp.ability}")
+            said += " Elite Spirit unlocked! ${sp.name} has joined you. ${sp.ability}"
+        }
+        r.floorStats.kills += 1
+        // An ambush fights on: the core already brought the next enemy up.
+        if (result != null && result.ambushContinues) {
+            if (result.playerDied) { playerDied(r.enemy?.name ?: "the ambush", said); return }
+            finish(Phase.fighting, said + " " + (result.announcement ?: ""))
+            return
+        }
+        if (e.isBoss) r.foes = r.foes.filterNot { it.flag("bossMinion") }
+        if (r.foes.isNotEmpty()) {
+            r.enemy = r.foes.first()
+            r.foes = r.foes.drop(1)
+            r.inCombat = true
+            finish(Phase.fighting, said + " ${r.enemy?.name ?: "The next enemy"} steps up.")
+            return
+        }
+        r.enemy = null
+        r.inCombat = false
+        if (Chimera.isPart(e)) {
+            val corrupted = e.flag("corrupted")
+            val levels = r.level
+            val (g, xp) = Chimera.victory(r, corrupted, dice)
+            game.wallet.addGold(g)
+            Progression.gainXP(r, xp)
+            achievements.increment("chimeraKills")
+            achievements.check()
+            val line = "🐉 ${if (corrupted) "The Corrupted Chimera" else "The Chimera"} collapses. All parts destroyed. +$g gold and $xp XP."
+            add(line); said += " $line"
+            if (r.level > levels) { levelUp = r.level; if (r.skillChoices.isEmpty()) Skills.offer(r, dice) }
+        }
+        // The Elite Guardian falls: the gauntlet's waves come next, then the chamber opens.
+        if (e.flag("guardian")) {
+            r.preBossWaves = PreBossGauntlet.waves(dice)
+            r.preBossDone = 0
+            val n = r.preBossWaves
+            said += " ⚔ The path to the final chamber is blocked. $n wave${if (n > 1) "s" else ""} of minions stand between you and the boss."
+            nextPreBossWave(r, said)
+            return
+        }
+        if (e.number("preBossWave") != null) {
+            r.preBossDone += 1
+            if (r.preBossDone < r.preBossWaves) {
+                val left = r.preBossWaves - r.preBossDone
+                nextPreBossWave(r, said + " ✅ Wave ${r.preBossDone} cleared! $left wave${if (left > 1) "s" else ""} remaining.")
+                return
+            }
+            said += " 💀 The minions are defeated. The final chamber opens. The boss awaits."
+        }
+        when {
+            e.flag("guardian") || e.number("preBossWave") != null -> {
+                r.guardianDone = true
+                finish(Phase.exploring, "$said The final chamber is open.")
+            }
+            DDDI.isOverseer(e) -> {
+                val gold = DDDI.defeated(r, dice)
+                game.wallet.addGold(gold)
+                add("⚖ " + DDDI.victoryLine)
+                add("✦ +$gold gold · +10 max HP · +10 max SP")
+                finish(Phase.exploring, "$said ${DDDI.victoryLine} Reward: $gold gold, plus 10 max HP and 10 max SP. The dungeon's real boss still waits.")
+            }
+            e.isBoss -> {
+                add("${e.name} staggers. Falls to one knee. The dungeon shakes. And then — silence. ${e.name} is defeated.")
+                victory("$said ${e.name} is defeated.")
+            }
+            r.roomsOnFloor >= r.floorRoomsNeeded -> {
+                add("Floor ${r.floor} complete.")
+                floorDone(r)
+                finish(Phase.floorCleared, said + " " + floorCompleteLine(r))
+            }
+            else -> finish(Phase.exploring, said)
+        }
+    }
+
+    private fun nextPreBossWave(r: Run, said: String) {
+        val m = PreBossGauntlet.minion(r, r.preBossDone + 1, r.preBossWaves, dice)
+        if (m == null) {
+            r.guardianDone = true
+            finish(Phase.exploring, "$said The final chamber is open.")
+            return
+        }
+        Combat.begin(r, m).forEach { add(it) }
+        add("⚔ Wave ${r.preBossDone + 1} of ${r.preBossWaves}: ${m.name}, ${m.hp} HP.")
+        finish(Phase.fighting, "$said Wave ${r.preBossDone + 1} of ${r.preBossWaves}. ${m.name}, ${m.hp} HP.")
+    }
+
+    /** A level-up's lines, and the skill offer. Returns what to say. */
+    private fun leveledUp(r: Run): String {
+        add("Level up! You are now level ${r.level}. You have ${r.levelPoints} level points to spend.")
+        if (r.level >= r.levelCap) add(if (r.levelCap >= 50) "⭐ Level ${r.level} is the highest level. Prestige to start over at level 1 for a permanent star." else "⭐ Level ${r.level} is the highest level for this run.")
+        if (r.skillChoices.isEmpty()) Skills.offer(r, dice)
+        levelUp = r.level
+        return " Level up! You are now level ${r.level}. You have ${r.levelPoints} Level Points. Spend them to increase your stats. Unspent points carry over."
+    }
+
+    private fun enemyFled(result: TurnResult, spoken: String) {
+        val r = run
+        r.gold += result.goldGained
+        game.wallet.addGold(result.goldGained)
+        val msg = (result.log.lastOrNull() ?: "") + quest(r, "gold", result.goldGained)
+        val done = r.roomsOnFloor >= r.floorRoomsNeeded
+        if (done) floorDone(r)
+        finish(if (done) Phase.floorCleared else Phase.exploring, "$spoken $msg" + if (done) " " + floorCompleteLine(r) else "")
+    }
+
+    private fun playerDied(cause: String, spoken0: String) {
+        val r = run
+        val killedBy = if (Sanity.active(r) && Sanity.value(r) <= 0) Sanity.killedBy else cause
+        val outcome = Progression.handleDeath(r)
+        if (outcome != Progression.DeathOutcome.GearSaved && outcome != Progression.DeathOutcome.Phoenix) {
+            journal("Fell to $killedBy on floor ${r.floor}.")
+        }
+        var spoken = spoken0
+        if (outcome == Progression.DeathOutcome.RunOver && r.bargainStrike > 0) {
+            val name = r.enemy?.name ?: "the enemy"
+            add("⚰️ Death's Bargain — final strike for ${r.bargainStrike} damage!")
+            spoken += " Death's Bargain activates! Final strike — ${r.bargainStrike} damage to $name!"
+            r.enemy?.takeIf { it.isDead }?.let { e ->
+                add("${e.name} falls with you.")
+                spoken += " ${e.name} falls with you."
+                r.kills += 1
+                achievements.record(GameEvent.EnemyKilled(e, r))
+            }
+            r.bargainStrike = 0
+        }
+        achievements.record(GameEvent.Died)
+        val stay = { if (r.enemy != null) r.inCombat = true; if (r.inCombat) Phase.fighting else Phase.exploring }
+        val walkOn = { if (r.roomsOnFloor >= r.floorRoomsNeeded) Phase.floorCleared else Phase.exploring }
+        when (outcome) {
+            Progression.DeathOutcome.Crown -> {
+                val msg = "Malachar's Crown Fragment shines — death is refused! You survive at 20% HP. The relic is spent for this run."
+                add("👑 $msg"); finish(stay(), "$spoken $msg")
+            }
+            Progression.DeathOutcome.GearSaved -> {
+                val what = if (r.equippedWeapon?.rarityEffect == "undying") "Your Undying blade" else "Your Sanctuary armor"
+                val msg = "$what refuses death — you survive at 1 HP! It won't save you again on this floor."
+                add("💜 $msg"); finish(stay(), "$spoken $msg")
+            }
+            Progression.DeathOutcome.Resurrected -> {
+                val msg = "Resurrection! You rise again with 50 percent HP."
+                add("✨ $msg"); finish(stay(), "$spoken $msg")
+            }
+            Progression.DeathOutcome.Phoenix -> {
+                val msg = "The Phoenix Feather ignites! You rise again at 30 percent HP. The feather crumbles to ash."
+                add("🔥 $msg"); finish(stay(), "$spoken $msg")
+            }
+            Progression.DeathOutcome.SecondWind -> {
+                add("💨 Second Wind! You cling to life with 1 HP. The upgrade has been consumed.")
+                finish(walkOn(), "$spoken Second Wind activated! You survived with 1 HP. This can only happen once per run.")
+            }
+            is Progression.DeathOutcome.Revived -> {
+                val left = outcome.livesLeft
+                val msg = "You died. $left ${if (left == 1) "life" else "lives"} remaining. Restored to 40 percent health."
+                add(msg); finish(walkOn(), "$spoken $msg")
+            }
+            Progression.DeathOutcome.RunOver -> {
+                val penalty = BossRetry.offer(r)
+                if (penalty != null) {
+                    val boss = r.enemy?.name ?: "the boss"
+                    bossRetry = BossRetryOffer(penalty, boss, killedBy, spoken)
+                    bump()
+                    Speech.announce("$spoken You fell before $boss. Retry with half your HP for $penalty gold, or accept defeat.", 0.8)
+                    return
+                }
+                runOver(killedBy, spoken)
+            }
+        }
+    }
+
+    fun acceptBossRetry(yes: Boolean) {
+        val offer = bossRetry ?: return
+        bossRetry = null
+        if (!yes) { runOver(offer.killedBy, ""); return }
+        val r = run
+        val lost = BossRetry.retry(r, game.wallet)
+        add("⚔ Boss Retry — ${offer.boss} resets. You fight on with ${r.hp} HP. $lost gold lost.")
+        finish(Phase.fighting, "Retrying the boss. ${offer.boss} is at full strength. You have ${r.hp} of ${r.maxHp} HP. $lost gold lost.")
+    }
+
+    /** All lives gone, or the character itself in Hardcore. */
+    private fun runOver(killedBy: String, spoken: String) {
+        val r = run
+        r.weeklyKey?.let { key ->
+            val score = Challenges.weeklyScore(r.floor, r.kills, false)
+            val best = Challenges.recordWeekly(score, key, game.store)
+            add("📆 Weekly Ladder score: $score." + if (best) " Your best this week!" else " Your best this week is ${Challenges.weeklyBest(game.store)}.")
+        }
+        var penalty = ""
+        if (!isChallenge) {
+            val lost = DeathPenalty.apply(r, game.wallet)
+            if (lost > 0) { penalty = DeathPenalty.line(lost, Home.safe(game.store)); add(penalty) }
+        }
+        if (Home.makeSkillOrbs(r.name, game.store) > 0) {
+            add("✨ Skill Orbs created from ${r.name}'s upgraded skills. Use them at your Home with a new ${r.cls}.")
+        }
+        killer = killedBy
+        if (r.hardcore) {
+            phase = Phase.defeat
+            game.deleteCharacter(characterIndex)
+            characterGone = true
+            val msg = "💀 HARDCORE — ${r.name} has fallen. This character is gone forever. There are no second chances in Hardcore Mode."
+            add(msg)
+            bump()
+            Speech.announce("$spoken $msg" + if (penalty.isEmpty()) "" else " $penalty", 0.6)
+            return
+        }
+        phase = Phase.defeat
+        add("Defeated. All lives lost. ${r.name} fell on floor ${r.floor}.")
+        val floor = r.floor
+        game.updateCharacter(characterIndex) {
+            it.logDeath(floor, killedBy, r)
+            it.floor = 1
+            // Classic runs start over at level 1; Legacy keeps the level, its dungeon tier goes back to 1.
+            if (it.runMode == "legacy") it.dungeonTier = 1 else it.persistLevel = 1
+        }
+        game.recordDeath(r, killedBy)
+        game.clearRun(characterIndex)
+        bump()
+        Speech.announce("$spoken " + (if (penalty.isEmpty()) "" else "$penalty ") +
+            "${r.name}, ${r.race} ${r.cls}. Slain by $killedBy on floor ${r.floor}. Defeated. ${r.kills} enemies slain.", 0.6)
+    }
+
+    private fun victory(spoken: String) {
+        val r = run
+        phase = Phase.victory
+        if (Spirits.awake(r)?.let { it.rarity != "starter" } == true) quest(r, "rarespirit")
+        achievements.record(GameEvent.RunWon(r, r.diedThisRun, System.currentTimeMillis() / 1000.0 - r.startedAt))
+        add("Victory! You have conquered ${r.dungeon}.")
+        Spirits.victoryReward(r, earnedSpirits, dice)?.let { sp ->
+            earnSpirit(sp.id)
+            add("✦ Rare Spirit Unlocked: ${sp.icon} ${sp.name}! Saved forever.")
+        }
+        RunModifiers.bossPrize(r, dice)?.let { add("💀 Death March reward: ${it.icon} ${it.name}! Check your inventory.") }
+        Corruption.bossPrize(r, dice)?.let { add("☠ Corruption Run reward: ${it.icon} ${it.name}! Check your inventory.") }
+        game.globalInventory.keep(r)
+        game.checkLegends(r)
+        game.recordFirstClear(r)
+        if (r.difficulty == Difficulty.IMPOSSIBLE) {
+            achievements.increment("impossibleWins")
+            if (r.dungeon == SkyRuins.name) achievements.increment("beyondImpossible")
+            achievements.check()
+        }
+        if (r.cls == "PlagueDoctor" || r.cls == "Artificer") {
+            achievements.increment(if (r.cls == "PlagueDoctor") "plagueDoctorWins" else "artificerWins")
+            achievements.check()
+        }
+        if (ShadowRealm.unlock(r.dungeon, game.store)) add("🌑 The Shadow Realm has opened. Find it on the main menu.")
+        if (!isChallenge) {
+            var tierNews: String? = null
+            game.updateCharacter(characterIndex) {
+                it.completed = true
+                it.floor = 10
+                tierNews = Legacy.cleared(it, r)
+            }
+            tierNews?.let { add("🌑 $it") }
+        }
+        game.clearRun(characterIndex)
+        DailyChallenge.complete(r, game.store)?.let { add("⚡ Daily Challenge complete: ${it.name}! You earned 1 Mystery Coin.") }
+        val next = game.unlockedDungeons().lastOrNull() ?: ""
+        val unlock = if (next != r.dungeon && next.isNotEmpty()) " $next is unlocked." else ""
+        bump()
+        Speech.announce("$spoken Victory! You have conquered ${r.dungeon}.$unlock" +
+            if (canContinueJourney) " Continue your journey, start New Game Plus, or return." else " Start New Game Plus, or return.", 0.6)
+    }
+
+    /** After a victory: the next dungeon with the same character, level and XP. */
+    fun continueJourney() {
+        if (phase != Phase.victory) return
+        val level = run.level
+        val xp = run.xp
+        var moved = false
+        game.updateCharacter(characterIndex) { moved = it.continueJourney(level, xp) }
+        if (moved) restart("Journey continues. Entering ${character.dungeon}. Your character carries all their strength forward.")
+    }
+
+    fun startNewGamePlus() {
+        if (phase != Phase.victory) return
+        game.updateCharacter(characterIndex) { it.startNewGamePlus() }
+        val n = character.ngPlusCount
+        restart(when (n) {
+            1 -> "New Game Plus! Enemies are stronger. The dungeon has not forgotten you."
+            2 -> "NG+2! The dungeon is actively hostile now."
+            else -> "NG+$n! You should not still be alive. The dungeon is impressed and furious."
+        })
+    }
+
+    private fun restart(message: String) {
+        log.clear()
+        run = newRun()
+        phase = Phase.exploring
+        shop = emptyList()
+        begin()
+        Speech.announce(message)
+    }
+
+    // MARK: Skills
+
+    val skills: List<Skill> get() = Skills.unlocked(run)
+    fun skillCost(s: Skill) = Skills.cost(s, run)
+
+    fun useSkill(effect: String) {
+        if (phase != Phase.fighting) return
+        val r = run
+        val newSkill = effect !in r.skillsUsed
+        val result = Skills.use(r, effect, dice, Combat.Options(settings.classTraits))
+        if (!result.acted) { Speech.announce(result.announcement ?: "You can't use that now."); return }
+        result.log.forEach { add(it) }
+        track(r, result)
+        var questLine = if (newSkill) quest(r, "skilluse") else ""
+        if ((result.enemyDamage ?: 0) > 0 && r.hp in 1..10) questLine += quest(r, "survive")
+        var spoken = result.log.joinToString(" ") + questLine
+        spoken += rewardFallen(result.alsoDefeated, r)
+        if (afterTurn(result, spoken)) return
+        if (result.enemyDamage != null) result.announcement?.let { spoken += " $it" }
+        finish(Phase.fighting, spoken)
+    }
+
+    fun pickSkill(effect: String) {
+        val r = run
+        val repick = (r.skillRepicks ?: 0) > 0
+        val s = Skills.pick(r, effect, dice) ?: return
+        if (repick && Legacy.isLegacy(character)) game.updateCharacter(characterIndex) { Legacy.keepSkills(it, r) }
+        persist()
+        bump()
+        add("✨ You unlocked ${s.name}. ${s.desc}")
+        val left = r.skillRepicks ?: 0
+        val next = when {
+            !repick -> " Continuing your descent."
+            left > 0 -> " Choose another skill. $left left to choose."
+            else -> " Every forgotten skill is chosen. Continuing your descent."
+        }
+        Speech.announce("You unlocked: ${s.name}. ${s.desc}$next")
+    }
+
+    /** 12.5 multiclass: the class that takes this level. */
+    fun takeClassLevel(cls: String) {
+        val r = run
+        val line = Multiclass.take(r, cls, dice) ?: return
+        add(line)
+        persist()
+        bump()
+        Speech.announce(line)
+    }
+
+    fun moveSkill(effect: String, by: Int) {
+        val r = run
+        val to = Skills.move(r, effect, by) ?: return
+        persist()
+        bump()
+        val name = Skills.skill(effect, r.cls)?.name ?: "Skill"
+        Speech.announce("$name moved ${if (by < 0) "up" else "down"}. Now position ${to + 1} of ${skills.size}.")
+    }
+
+    // MARK: Level points and the Level Up panel
+
+    fun openLevelPoints() {
+        if (phase != Phase.exploring || levelUp != null || run.levelPoints <= 0) return
+        pointsOnly = true
+        levelUp = run.level
+        Speech.announce("Level Points. You have ${run.levelPoints} to spend.")
+    }
+
+    fun spend(stat: Progression.Stat) {
+        val r = run
+        if (!Progression.spend(r, stat)) return
+        game.updateCharacter(characterIndex) { Progression.recordSpend(it, stat) }
+        persist()
+        bump()
+        val msg = "${stat.label} increased. ${r.levelPoints} level points left."
+        add(msg)
+        Speech.announce(msg)
+    }
+
+    fun continueAfterLevelUp() {
+        levelUp = null
+        if (pointsOnly) {
+            pointsOnly = false
+            Speech.announce("Back to exploring. ${run.levelPoints} level point${if (run.levelPoints == 1) "" else "s"} left.", 0.6)
+            return
+        }
+        val c = run.skillChoices
+        when {
+            Multiclass.choosing(run) -> Speech.announce("Choose which class takes level ${run.level - Multiclass.owed(run) + 1}. You are ${Multiclass.summary(run)}.", 0.6)
+            c.isEmpty() -> Speech.announce("Continuing your descent. No more skills available.", 0.6)
+            else -> {
+                val names = c.mapNotNull { Skills.skill(it, run.cls)?.name }
+                Speech.announce("New skill available! Level ${run.level}. Choose one of ${c.size} skills. " + names.joinToString(", ") + ".", 0.6)
+            }
+        }
+    }
+
+    // MARK: Items
+
+    fun useItem(index: Int) {
+        if (phase == Phase.victory || phase == Phase.defeat) return
+        val r = run
+        if (r.inCombat && r.fight.noItems > 0) {
+            Speech.announce("The Void Anchor holds you too. No items for ${r.fight.noItems} more turn${if (r.fight.noItems == 1) "" else "s"}.")
+            return
+        }
+        val item = r.inventory.getOrNull(index) ?: return
+        if (item.type == "spell-scroll" || item.type == "gamblers-spirit" || item.type == "music-player") {
+            Speech.announce("${item.name} can't be used in this version yet.")
+            return
+        }
+        val isReveal = item.id == "scroll-reveal"
+        val hpBefore = r.hp
+        val out = Inventory.use(r, index, dice)
+        if (out.gold > 0) game.wallet.addGold(out.gold)
+        if (r.hp > hpBefore) r.floorStats.hpHealed += r.hp - hpBefore
+        if (out.used && item.type in listOf("potion", "elixir", "heal")) {
+            r.potionsUsed += 1
+            achievements.trackGlobal("totalPotions")
+        }
+        if (out.used && (item.type == "elixir" || item.type == "heal")) achievements.record(GameEvent.ElixirUsed)
+        var msg = out.message
+        if (out.used && isReveal) msg += " " + Inventory.reveal(r, dice)
+        add(msg)
+        if (out.used) saveGear()
+        if (out.enemyDied) r.enemy?.let { enemyDefeated(it, msg); return }
+        persist()
+        bump()
+        Speech.announce(msg)
+    }
+
+    fun combineElixirs() {
+        val r = run
+        if (!Inventory.combineElixirs(r)) {
+            Speech.announce("You need at least 3 elixirs to combine. You have ${Inventory.elixirCount(r)}.")
+            return
+        }
+        achievements.increment("elixirsCombined")
+        add("🏆 Three elixirs combine into a single Golden Elixir!")
+        persist()
+        bump()
+        Speech.announce("Three elixirs combined into one Golden Elixir. It fully restores HP and boosts attack when used.")
+    }
+
+    fun unequipWeapon() = gearChange(Inventory.unequipWeapon(run))
+    fun unequipArmor() = gearChange(Inventory.unequipArmor(run))
+
+    private fun gearChange(msg: String) {
+        saveGear()
+        persist()
+        add(msg)
+        bump()
+        Speech.announce(msg)
+    }
+
+    fun drop(index: Int) {
+        if (index !in run.inventory.indices) return
+        val name = run.inventory[index].name
+        run.inventory.removeAt(index)
+        persist()
+        bump()
+        Speech.announce("$name dropped.")
+    }
+
+    /** Gear is saved as soon as it changes. */
+    private fun saveGear() = game.globalInventory.saveEquipped(run.equippedWeapon, run.equippedArmor)
+
+    // MARK: Floors and the shop
+
+    fun descend() {
+        if (phase != Phase.floorCleared) return
+        val r = run
+        val d = dice
+        r.floor += 1
+        r.roomsOnFloor = 0
+        CustomSpirits.newFloor(r)?.let { add(it) }
+        SkyRuins.newFloor(r).forEach { add(it) }
+        r.floorRoomsNeeded = RunModifiers.rooms(Rooms.roomsNeeded(r.floor, r.difficulty, Challenges.bossFloor(r), d), r)
+        r.upcomingRooms = emptyList()
+        r.gearSavedThisFloor = false
+        r.guardianDone = false
+        // The way down heals 35% of max HP.
+        r.hp = minOf(r.maxHp, r.hp + jsRound(r.maxHp * 0.35))
+        var milestone = ""
+        if (r.difficulty == Difficulty.ENDLESS && r.floor > 1) {
+            if (r.floor % 25 == 0) {
+                r.hp = r.maxHp
+                r.maxHp += 5
+                milestone = " Endless milestone! Floor ${r.floor}. Full heal. Max HP increased. Keep going."
+                HighScore.add("dungeon_clears", 500, game.store)
+            } else if (r.floor % 10 == 0) {
+                r.hp = minOf(r.maxHp, r.hp + jsRound(r.maxHp * 0.30))
+                milestone = " Floor ${r.floor} milestone. Bonus heal."
+                HighScore.add("dungeon_clears", 200, game.store)
+            }
+        }
+        Subclasses.onFloor(r, d)?.let { add(it) }
+        ClassTraits.onFloor(r).forEach { add(it) }
+        Blacksmith.onFloor(r)?.let { add(it) }
+        var floorLine = ""
+        WhisperingForest.onFloor(r)?.let { add(it); floorLine += " $it" }
+        if (r.voidCurse) { r.voidCurse = false; add("⚗️ The Void Curse lifts on the new floor.") }
+        r.event = Events.active()
+        if (r.xpBoostFloors > 0) {
+            r.xpBoostFloors -= 1
+            if (r.xpBoostFloors == 0) add("Your XP boost has worn off.")
+        }
+        if (r.has("cu-warm-blood") && r.hp > 0) r.hp = minOf(r.maxHp, r.hp + 1)
+        r.hpAtFloorStart = r.hp
+        r.floorStats = FloorStats(goldStart = r.gold)
+        Encounters.planFloor(r, d)
+        val floor = r.floor
+        game.updateCharacter(characterIndex) { it.floor = maxOf(it.floor, floor) }
+        shop = Inventory.shopStock(r, d)
+        roomTitle = Rooms.floorName(floor, r.dungeon)
+        add("You descend to floor $floor: $roomTitle.")
+        achievements.record(GameEvent.FloorReached(floor))
+        achievements.setGlobalMax("bestFloor", floor.toDouble())
+        journal("Descended to floor ${r.floor}. Kills so far: ${r.kills}. HP: ${r.hp}/${r.maxHp}.")
+        val questLine = milestone + questDone(r, game.dailyQuests.reachedFloor(floor, r.usedPotion)) + floorLine
+        if (Challenges.has(r, "no-shop") || Impossible.noMerchant(r, floor)) {
+            shop = emptyList()
+            phase = Phase.exploring
+            movePrefix = "Floor $floor of ${Challenges.bossFloor(r)}. No merchant today. $questLine "
+            enterRoom()
+            return
+        }
+        finish(Phase.shopping, "Floor $floor of ${Challenges.bossFloor(r)}. You reach the stairs. A merchant waits in the passage. " +
+            "Shop open. The Wandering Merchant. You have ${r.gold} gold. ${shop.size} items available.$questLine")
+    }
+
+    fun wander() {
+        if (phase != Phase.floorCleared || !canWander) return
+        val r = run
+        r.floorRoomsNeeded += 3
+        r.floorStats = FloorStats(goldStart = r.gold)
+        add("🗺 You wander further. The floor opens up with more rooms to explore.")
+        finish(Phase.exploring, "Wandering floor ${r.floor}. 3 more rooms added. Explore carefully.")
+    }
+
+    fun price(entry: Inventory.ShopItem): Int =
+        Races.shopPrice(Spirits.shopPrice(RunModifiers.potionCost(entry.item, Inventory.price(entry.item, hour, run.event), run), run), run)
+
+    fun buy(id: Int) {
+        if (phase != Phase.shopping) return
+        val list = shop.toMutableList()
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val entry = list[i].copy()
+        val out = Inventory.buy(run, entry, game.wallet, hour)
+        list[i] = entry
+        shop = list
+        add(out.message)
+        if (out.used && run.spirit == "market-sprite") {
+            game.updateCharacter(characterIndex) { it.extra["marketSpriteUsed"] = JsonPrimitive(true) }
+        }
+        persist()
+        bump()
+        Speech.announce(out.message)
+    }
+
+    fun refreshShop() {
+        if (phase != Phase.shopping) return
+        if (run.gold < Inventory.refreshCost || !game.wallet.spendGold(Inventory.refreshCost)) {
+            Speech.announce("Not enough gold. Refresh costs ${Inventory.refreshCost} gold.")
+            return
+        }
+        run.gold -= Inventory.refreshCost
+        shop = Inventory.shopStock(run, dice)
+        persist()
+        bump()
+        Speech.announce("Shop refreshed. New items available. You have ${run.gold} gold remaining.")
+    }
+
+    /** Continue Descent: leaves the merchant and walks on. */
+    fun leaveShop() {
+        if (phase != Phase.shopping) return
+        val left = maxOf(0, run.floorRoomsNeeded - run.roomsOnFloor)
+        if (left == 0 && run.roomsOnFloor > 0) {
+            phase = Phase.floorCleared
+            persist()
+            Speech.announce("You leave the merchant. " + floorCompleteLine(run), 0.6)
+            return
+        }
+        phase = Phase.exploring
+        movePrefix = "You leave the merchant. Continuing your descent. "
+        enterRoom()
+    }
+
+    fun sell(index: Int) {
+        if (phase != Phase.shopping || index !in run.inventory.indices) return
+        val name = run.inventory[index].name
+        val p = Inventory.sell(run, index, game.wallet, game.store) ?: return
+        achievements.check()
+        persist()
+        bump()
+        Speech.announce("Sold $name for $p gold. You now have ${run.gold} gold.")
+    }
+
+    // MARK: Spirits
+
+    val earnedSpirits: Set<String>
+        get() = (character.extra["earnedSpirits"] as? JsonArray)?.mapNotNull { it.asString() }?.toSet() ?: emptySet()
+
+    private fun earnSpirit(id: String) {
+        game.updateCharacter(characterIndex) { ch ->
+            val list = (ch.extra["earnedSpirits"] as? JsonArray)?.toMutableList() ?: mutableListOf()
+            if (list.none { it.asString() == id }) list.add(JsonPrimitive(id))
+            ch.extra["earnedSpirits"] = JsonArray(list)
+        }
+        achievements.setGlobalMax("spiritsEarned", earnedSpirits.size.toDouble())
+    }
+
+    fun switchSpirit(id: String) {
+        val sp = Spirits.spirit(id) ?: return
+        if (run.spirit == id) return
+        val used = character.extra["marketSpriteUsed"] == JsonPrimitive(true)
+        if (id == "market-sprite" && used) {
+            if (run.gold < 50 || !game.wallet.spendGold(50)) {
+                Speech.announce("Not enough gold to reactivate the Market Sprite. You need 50 gold.")
+                return
+            }
+            run.gold -= 50
+            add("Paid 50g to reactivate Market Sprite.")
+        }
+        run.spirit = id
+        game.updateCharacter(characterIndex) { it.lastSpirit = id }
+        persist()
+        bump()
+        Speech.announce("You chose ${sp.name}. ${sp.ability}")
+    }
+
+    // MARK: Run end and saving
+
+    /** Leaves the dungeon with the run saved. */
+    fun fleeDungeon() {
+        persist()
+        game.saveNow()
+    }
+
+    fun manualSave() {
+        if (phase == Phase.fighting) {
+            Speech.announce("Cannot save during combat.")
+            eventText = "The dungeon will not pause for paperwork. Finish the fight first."
+            return
+        }
+        persist()
+        game.saveNow()
+        val t = LocalTime.now()
+        eventText = "Progress saved at floor ${run.floor}. ${t.hour}:${"%02d".format(t.minute)}. The dungeon acknowledges your caution."
+        Speech.announce("Progress saved. Floor ${run.floor}.")
+    }
+
+    // MARK: Helpers
+
+    /** Short Combat Lines: the exchange in a few words. */
+    private fun brief(action: PlayerAction, result: TurnResult, r: Run): String {
+        val parts = mutableListOf<String>()
+        if (result.missed) parts += "Miss."
+        else if (result.playerDamage > 0) parts += "${if (result.crit) "Crit" else "Hit"} ${result.playerDamage}."
+        else if (action == PlayerAction.defend) parts += "Defend."
+        result.enemyDamage?.let { parts += if (it > 0) "Took $it." else "No damage." }
+        parts += "HP ${r.hp} of ${r.maxHp}."
+        r.enemy?.takeIf { !it.isDead }?.let { parts += "${it.name} ${it.hp}." }
+        return parts.joinToString(" ")
+    }
+
+    private fun finish(newPhase: Phase, spoken: String) {
+        val r = run
+        // When the screen changes, TalkBack moves to the new screen's first
+        // button: wait a moment so it doesn't cut this off.
+        val screenChanges = newPhase != phase
+        val lowHp = r.hp > 0 && r.hp * 4 <= r.maxHp && lastHp * 4 > r.maxHp
+        phase = newPhase
+        lastHp = r.hp
+        persist()
+        eventText = spoken
+        bump()
+        Speech.announce(movePrefix + spoken + if (lowHp) " Warning: low HP." else "", if (screenChanges) 0.6 else 0.0)
+        movePrefix = ""
+    }
+
+    private fun track(r: Run, result: TurnResult) {
+        if (result.playerDamage > 0) {
+            r.floorStats.damageDealt += result.playerDamage
+            r.floorStats.bestHit = maxOf(r.floorStats.bestHit, result.playerDamage)
+            r.bestHit = maxOf(r.bestHit, result.playerDamage)
+            achievements.trackGlobal("totalDmgDealt", result.playerDamage.toDouble())
+        }
+        result.enemyDamage?.let { if (it > 0) r.floorStats.damageTaken += it }
+    }
+
+    /** addJournalEntry: the line goes in the run's journal and the character's. */
+    private fun journal(text: String) {
+        val r = run
+        val d = LocalDate.now()
+        r.journalLog = r.journalLog + JournalEntry("${d.monthValue}/${d.dayOfMonth} Floor ${r.floor}", text)
+        val entries = JsonArray(r.journalLog.map { JsonObject(mapOf("time" to JsonPrimitive(it.time), "text" to JsonPrimitive(it.text))) })
+        game.updateCharacter(characterIndex) { it.extra["journal"] = entries }
+    }
+
+    private fun persist() {
+        if (phase == Phase.victory || phase == Phase.defeat || characterGone) return
+        game.saveRun(run, characterIndex)
+    }
+
+    private fun bump() { version++ }
+
+    private fun add(text: String) {
+        log.add(0, text)
+        if (log.size > 200) log.removeAt(log.size - 1)
+    }
+
+    companion object {
+        /** Ends text with exactly one full stop. */
+        fun sentence(text: String): String {
+            val t = text.trim()
+            return if (t.endsWith(".") || t.endsWith("!") || t.endsWith("?")) t else "$t."
+        }
+    }
+}
