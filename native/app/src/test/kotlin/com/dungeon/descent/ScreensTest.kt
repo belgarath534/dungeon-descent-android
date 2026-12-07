@@ -294,6 +294,34 @@ class ScreensTest {
         rule.onNodeWithText("Turn 2", substring = true).assertExists()
     }
 
+    @Test fun theShadowRealmAndTheSanctum() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        game.store.setItem("dd_shadow_realm_unlocked", "true")
+        game.globalInventory.saveEquipped(com.dungeon.descent.core.RewardCodes.goldenSword, null)
+        game.wallet.addGold(5000)
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Shade")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("The Shadow Realm:", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Enter the Shadow Realm — select your character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Begin the Shadow Realm with selected character").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Shadow Realm fight")
+        rule.onNodeWithContentDescription("Attack the shadow entity").performScrollTo().performClick()
+        // Leaving mid-fight counts as falling, and the run goes on the board.
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Consumed by Shadow")).assertExists()
+        rule.onNodeWithText("Shade (", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Enchanter's Sanctum", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Sanctum")
+        rule.onNodeWithContentDescription("The Golden Sword (equipped weapon)", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Staggering Blow.", substring = true).performScrollTo().performClick()
+        assertTrue("enchanted", com.dungeon.descent.core.Enchantments.list(game.globalInventory.equippedWeapon!!) == listOf("staggering-blow"))
+        rule.onNodeWithContentDescription("Remove Staggering Blow", substring = true).performScrollTo().assertExists()
+    }
+
     @Test fun forgingASpiritInTheBestiary() {
         val game = GameModel.get(RuntimeEnvironment.getApplication())
         game.store.setItem("dd_soul_fragments", "25")
