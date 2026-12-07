@@ -65,6 +65,13 @@ class MainActivity : ComponentActivity() {
         Speech.attach(window.decorView)
         Sfx.attach(this)
         Narrator.attach(this)
+        // The shared Void Reaper: its banner, the curse, and the reward when it falls.
+        VoidReaperLive.onReward = { gold, coins ->
+            game.wallet.addGold(gold)
+            game.addMysteryCoins(coins)
+            Speech.announce("The Void Reaper has fallen! As one who struck it, you earn $gold gold and $coins Mystery Coins.", 1.0)
+        }
+        if (Online.enabled) VoidReaperLive.start(game, FirebaseRecord(game, "void_reaper"))
         Sfx.apply(game.settings)
         ConductorAudio.attach(this)
         setContent {
@@ -125,6 +132,7 @@ class MainActivity : ComponentActivity() {
                                     val chat = remember { GlobalChat(game.store, game.chatBackend) }
                                     com.dungeon.descent.ui.ChatScreen(chat, back)
                                 }
+                                "voidreaper" -> com.dungeon.descent.ui.VoidReaperScreen(game, back)
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->
                                     val endless = { screen = Screen.Endless; if (game.afk.isRunning) game.afk.resume() }

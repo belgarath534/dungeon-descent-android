@@ -37,6 +37,7 @@ class ScreensTest {
         override fun before() {
             val app = RuntimeEnvironment.getApplication()
             GameModel.forgetShared()
+            VoidReaperLive.reset()
             WorkManagerTestInitHelper.initializeTestWorkManager(app)
             shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -451,6 +452,57 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Block Troll").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Block Troll, confirm").performClick()
         rule.onAllNodesWithContentDescription("Troll said hello there.", substring = true).assertCountEquals(0)
+    }
+
+    /** The database's void_reaper record, in memory. */
+    private class MemoryRecord(var value: Map<String, Any?>?) : SharedRecord {
+        val watchers = mutableListOf<(Map<String, Any?>?) -> Unit>()
+        override fun observe(onValue: (Map<String, Any?>?) -> Unit): () -> Unit { watchers += onValue; onValue(value); return {} }
+        override fun transact(change: (Map<String, Any?>) -> Map<String, Any?>?, done: (Boolean, Boolean, Map<String, Any?>?) -> Unit) {
+            val out = value?.let(change)
+            if (out == null) { done(false, false, value); return }
+            value = out
+            done(false, true, out)
+            watchers.forEach { it(out) }
+        }
+        override fun seedIfEmpty(value: Map<String, Any?>) { if (this.value == null) this.value = value }
+    }
+
+    @Test fun fightingTheVoidReaper() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val posts = mutableListOf<Map<String, Any>>()
+        game.chatBackend = object : ChatBackend {
+            override fun listen(onList: (List<GlobalChat.Message>) -> Unit, onError: () -> Unit): () -> Unit = {}
+            override fun post(fields: Map<String, Any>, onError: () -> Unit) { posts += fields }
+        }
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Paladin")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        val now = System.currentTimeMillis().toDouble()
+        val record = MemoryRecord(mapOf("awake" to true, "awakenedAt" to now - 3_600_000, "countdownStart" to now - 9e8,
+            "targetWakeDate" to now - 3_600_000, "currentHp" to 5000L, "totalHp" to 5000L, "defeated" to false, "killCount" to 0L))
+        rule.runOnUiThread { VoidReaperLive.start(game, record) }
+        rule.onNodeWithText("THE VOID REAPER AWAKENS", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Face the Void Reaper, the world boss", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Void Reaper choose")
+        rule.onNodeWithContentDescription("Face the Void Reaper").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Void Reaper fight")
+        // Swing until a blow lands on the shared HP (a heavy strike can miss).
+        repeat(10) {
+            if (VoidReaperLive.state!!.currentHp == 5000 && rule.onAllNodesWithContentDescription("Attack with your weapon").fetchSemanticsNodes().isNotEmpty())
+                rule.onNodeWithContentDescription("Attack with your weapon").performScrollTo().performClick()
+        }
+        assertTrue("the shared HP went down", VoidReaperLive.state!!.currentHp < 5000)
+        assertTrue("the strike is remembered for the reward", game.store.getItem("dd_vr_struck_cycle") != null)
+        // A finished cycle pays everyone who struck it, once.
+        val cycle = game.store.getItem("dd_vr_struck_cycle")!!.toDouble()
+        val gold = game.wallet.gold
+        rule.runOnUiThread {
+            record.value = record.value!! + mapOf("lastDefeatedCycle" to cycle)
+            record.watchers.forEach { it(record.value) }
+            record.watchers.forEach { it(record.value) }
+        }
+        assertTrue("paid once", game.wallet.gold == gold + com.dungeon.descent.core.VoidReaper.goldReward)
     }
 
     @Test fun theSiegeBegins() {

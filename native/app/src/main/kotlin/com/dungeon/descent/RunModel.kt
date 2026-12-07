@@ -76,6 +76,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (saved != null) {
             // 12.5: shared gear that grew while this run waited comes along.
             val grown = game.globalInventory.refresh(saved)
+            saved.worldCurse = VoidReaperLive.cursed
             run = saved
             phase = when {
                 saved.inCombat -> Phase.fighting
@@ -112,6 +113,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun newRun(): Run {
         val ch = game.characters[characterIndex]
         val r = Run(ch, game.wallet.gold)
+        // The Void Curse: while it's on, enemies everywhere are 50% stronger.
+        r.worldCurse = VoidReaperLive.cursed
         // 12.2: a cleared dungeon played again starts at floor 1.
         if (ch.completed && r.floor != 1) {
             r.floor = 1

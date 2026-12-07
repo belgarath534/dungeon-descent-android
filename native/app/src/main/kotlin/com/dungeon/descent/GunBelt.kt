@@ -44,6 +44,9 @@ object GunBelt {
         return step
     }
 
+    /** A new fight starts with the gun uncharged. */
+    fun reset() = killed()
+
     /** A kill drops the charge. */
     fun killed() {
         state = GunState()
