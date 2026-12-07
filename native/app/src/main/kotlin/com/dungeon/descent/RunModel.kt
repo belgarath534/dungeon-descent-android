@@ -16,8 +16,7 @@ import java.time.LocalTime
  * One dungeon run in progress (RunModel.swift). Saved after every action so it
  * survives the app being closed.
  *
- * Not here yet (each needs its own screen first): 3D Mode, and the
- * Blacksmith and Home in a run.
+ * Not here yet (each needs its own screen first): 3D Mode and Home in a run.
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
@@ -2072,6 +2071,37 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             else "The music is playing. Step ${h.step} of ${h.length}. ${h.left} to the door.")
     }
 
+    // MARK: The Blacksmith
+
+    var blacksmith by mutableStateOf<BlacksmithModel?>(null); private set
+
+    /** From the dungeon: run gold, your bag and your gear. */
+    fun openBlacksmith() {
+        if (phase != Phase.exploring && phase != Phase.floorCleared) return
+        val r = run
+        val f = Forge(r.equippedWeapon, r.equippedArmor, r.inventory, r.gold, r.prof)
+        blacksmith = BlacksmithModel(game, f, fromMenu = false, sp = r.sp, maxSp = r.maxSp) { forge, sp ->
+            r.equippedWeapon = forge.weapon
+            r.equippedArmor = forge.armor
+            r.inventory = forge.bag
+            r.gold = forge.gold
+            r.sp = sp
+            // Like the web version, gear bought or upgraded here is saved right away.
+            forge.stashed.forEach { game.globalInventory.add(it) }
+            game.globalInventory.saveEquipped(forge.weapon, forge.armor)
+            persist()
+            bump()
+        }
+        val smith = r.prof == "Blacksmith"
+        Speech.announce("Blacksmith. " + (if (smith) "10% discount active. " else "") +
+            "Upgrade to improve equipped gear. Weapons and Armor to buy gear. Gold available: ${r.gold}.", 0.6)
+    }
+
+    fun closeBlacksmith() {
+        blacksmith = null
+        Speech.announce("Blacksmith closed.", 0.4)
+    }
+
     // MARK: Guns
 
     /** The equipped gun, in a fight. */
@@ -2167,15 +2197,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (r.spellCooldown > 0) spoken += " Spells ready again in ${r.spellCooldown} turns."
         spoken += rewardFallen(result.alsoDefeated, r)
         if (r.fight.loseRealityUntil > 0) startRealityClock()
-        when {
-            result.fled -> finish(if (r.roomsOnFloor >= r.floorRoomsNeeded) Phase.floorCleared else Phase.exploring, spoken)
-            result.enemyDied && (result.defeated ?: r.enemy) != null -> enemyDefeated(result.defeated ?: r.enemy!!, spoken, result)
-            result.playerDied || r.isDead -> playerDied("a spell gone wrong", spoken)
-            else -> {
-                result.bossPhaseMessage?.let { if (it !in spoken) spoken += " $it" }
-                finish(Phase.fighting, spoken)
-            }
-        }
+        // Fled, the enemy fled, the enemy died or you died: the same as an attack.
+        if (afterTurn(result, spoken)) return
+        if (r.isDead) { playerDied("a spell gone wrong", spoken); return }
+        result.bossPhaseMessage?.let { if (it !in spoken) spoken += " $it" }
+        finish(Phase.fighting, spoken)
     }
 
     /** Lose Reality: a warning each minute, and the end when time's up. */

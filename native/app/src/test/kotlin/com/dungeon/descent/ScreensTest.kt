@@ -82,6 +82,29 @@ class ScreensTest {
         assertEveryButtonIsLabelled("Inventory")
     }
 
+    @Test fun blacksmithAndSpellsInARun() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Smith")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Play Smith", substring = true).performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Open blacksmith", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Blacksmith", substring = true)).assertExists()
+        for (tab in listOf("Upgrade", "Weapons", "Armor", "Sell", "Inventory", "Reforge", "Guns")) {
+            rule.onAllNodesWithText(tab, substring = true).onFirst().performScrollTo().performClick()
+            assertEveryButtonIsLabelled("Blacksmith, $tab tab")
+        }
+        rule.onNodeWithContentDescription("Close blacksmith").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Open Arcane Shop", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Arcane Shop", substring = true)).assertExists()
+        assertEveryButtonIsLabelled("Arcane Shop")
+        rule.onNodeWithContentDescription("Open Spell Book", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Spell Book")
+        rule.onNodeWithContentDescription("Back to the dungeon").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Open blacksmith", substring = true).assertExists()
+    }
+
     @Test fun endlessDescentStartsFromTheMenu() {
         // Make a character first, through the screens.
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()

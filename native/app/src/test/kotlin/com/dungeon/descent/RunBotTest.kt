@@ -333,6 +333,27 @@ class RunBotTest {
         GunBelt.killed()
     }
 
+    @Test fun theBlacksmithChangesTheRun() {
+        val m = shadowRun("Anvil")
+        val r = m.run
+        // Run gold and the wallet go together.
+        r.gold = 50_000
+        m.game.wallet.addGold(50_000)
+        m.openBlacksmith()
+        val b = m.blacksmith!!
+        val armor = com.dungeon.descent.core.Blacksmith.armors.first { (it.cost ?: 0) > 0 }
+        b.buyArmor(armor)
+        assertTrue("bought: ${b.message}", r.inventory.any { it.name == armor.name } && r.gold < 50_000)
+        b.equip(r.inventory.indexOfFirst { it.name == armor.name })
+        assertTrue("worn", r.equippedArmor?.name == armor.name)
+        val lvl = r.equippedArmor?.level ?: 1
+        b.upgrade(com.dungeon.descent.core.Blacksmith.Slot.armor)
+        assertTrue("upgraded: ${b.message}", (r.equippedArmor?.level ?: 1) == lvl + 1)
+        assertTrue("kept in the saved gear", m.game.globalInventory.equippedArmor?.name == armor.name)
+        m.closeBlacksmith()
+        assertTrue(m.blacksmith == null)
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))

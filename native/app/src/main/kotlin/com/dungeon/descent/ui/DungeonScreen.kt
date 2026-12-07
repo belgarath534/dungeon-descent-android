@@ -1,5 +1,6 @@
 package com.dungeon.descent.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +47,11 @@ import com.dungeon.descent.Speech
 fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
     // Kotlin's Run changes in place: reading the version makes this redraw after every action.
     @Suppress("UNUSED_VARIABLE") val v = model.version
+    model.blacksmith?.let { b ->
+        BackHandler { model.closeBlacksmith() }
+        BlacksmithScreen(b, model::closeBlacksmith)
+        return
+    }
     val r = model.run
     var bagOpen by remember { mutableStateOf(false) }
     var spells by remember { mutableStateOf<SpellPage?>(null) }
@@ -169,6 +175,7 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit, onSpells: (SpellPage
         ActionButton("📊 Level points (${r.levelPoints})", model::openLevelPoints,
             spoken = "Spend level points, ${r.levelPoints} to spend")
     }
+    ActionButton("⚒ Blacksmith", model::openBlacksmith, spoken = "Open blacksmith, upgrade your equipped weapon or armor")
     ActionButton("✨ Arcane Shop", {
         onSpells(SpellPage.shop)
         Speech.announce("Arcane Shop. ${Spells.shop.size} items. You have ${r.gold} gold.", 0.6)
