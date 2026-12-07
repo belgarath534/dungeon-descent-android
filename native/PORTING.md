@@ -105,6 +105,10 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    The Blacksmith in a run: upgrade, weapons (and the Mountainbreaker), armor,
    sell, equip, reforge with the rarity guide, and the gun shop. Its gun
    workshop is shared with Home's.
-   Next: the special modes (3D, Home), settings, and
+   Home in a run: buy the home and a bed, sleep (with its dream), the safe,
+   skill upgrades and skill orbs, minions (and the Soul Trap in a fight),
+   the weapon forge, alchemy and its ingredient shop, the Elixir Vendor and
+   the gun workshop. The Spirit Forge comes with the Bestiary.
+   Next: 3D Mode, settings, and
    the main menu's other places (Graveyard, Bestiary, shops).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

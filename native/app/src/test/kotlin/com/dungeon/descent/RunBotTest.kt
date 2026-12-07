@@ -121,6 +121,7 @@ class RunBotTest {
             r.hp = r.maxHp
             r.conductor = null  // Not the Conductor's hall: this is about Medusa.
             when {
+                m.clockTicking -> ShadowLooper.idleMainLooper(6, TimeUnit.SECONDS)
                 m.levelUp != null -> m.continueAfterLevelUp()
                 r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
                 m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
@@ -354,6 +355,37 @@ class RunBotTest {
         assertTrue(m.blacksmith == null)
     }
 
+    @Test fun aHomeToComeBackTo() {
+        val m = shadowRun("Hearth")
+        val r = m.run
+        val Home = com.dungeon.descent.core.Home
+        m.game.wallet.addGold(5_000)
+        m.openHome()
+        assertTrue(m.showingHome)
+        m.buyHome()
+        assertTrue("home bought", Home.owned(m.game.store) && r.gold == m.game.wallet.gold)
+        m.buyBed()
+        assertTrue(Home.hasBed(m.game.store))
+        // The safe: in and out, and run gold follows.
+        m.deposit(1_000)
+        assertTrue(Home.safe(m.game.store) == 1_000 && r.gold == m.game.wallet.gold)
+        m.withdraw(400)
+        assertTrue(Home.safe(m.game.store) == 600)
+        // Sleep after enough rooms: full HP and a dream.
+        r.totalRooms += Home.sleepRooms
+        r.hp = 1
+        m.sleep()
+        assertTrue("rested", r.hp == r.maxHp && m.dream != null)
+        // Alchemy: buy what the first open recipe needs, then brew it.
+        val recipe = com.dungeon.descent.core.Alchemy.recipes(false).first()
+        for ((id, n) in recipe.ingredients) repeat(n) { m.buyIngredient(id) }
+        val bag = r.inventory.size
+        m.brew(recipe.id)
+        assertTrue("brewed", r.inventory.size == bag + 1)
+        m.closeHome()
+        assertTrue(!m.showingHome)
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
@@ -503,9 +535,10 @@ class RunBotTest {
                             skills.isNotEmpty() && rnd.nextInt(3) == 0 -> m.useSkill(skills.random(rnd).effect)
                             m.canCast && r.spellCooldown == 0 && rnd.nextInt(3) == 0 -> m.castSpell(r.learnedSpells.random(rnd))
                             m.gun != null && rnd.nextInt(3) == 0 -> m.pullTrigger()
-                            rnd.nextInt(6) == 0 && r.inventory.any { it.type == "spell-scroll" } ->
+                            m.canSoulTrap && rnd.nextInt(4) == 0 -> m.soulTrap()
+                            rnd.nextInt(6) == 0 && r.fight.noItems == 0 && r.inventory.any { it.type == "spell-scroll" } ->
                                 m.useItem(r.inventory.indexOfFirst { it.type == "spell-scroll" })
-                            r.hp < r.maxHp / 3 && r.inventory.any { it.type == "potion" } ->
+                            r.hp < r.maxHp / 3 && r.fight.noItems == 0 && r.inventory.any { it.type == "potion" } ->
                                 m.useItem(r.inventory.indexOfFirst { it.type == "potion" })
                             else -> m.act(listOf(PlayerAction.attack, PlayerAction.attack, PlayerAction.heavy, PlayerAction.defend).random(rnd))
                         }

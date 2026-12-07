@@ -16,7 +16,7 @@ import java.time.LocalTime
  * One dungeon run in progress (RunModel.swift). Saved after every action so it
  * survives the app being closed.
  *
- * Not here yet (each needs its own screen first): 3D Mode and Home in a run.
+ * Not here yet: 3D Mode.
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
@@ -2069,6 +2069,243 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val h = run.conductor ?: return
         Speech.announce(if (h.silent) "Silence. Don't move. Step ${h.step} of ${h.length}."
             else "The music is playing. Step ${h.step} of ${h.length}. ${h.left} to the door.")
+    }
+
+    // MARK: Home
+
+    var showingHome by mutableStateOf(false); private set
+    /** The dream from the last sleep, shown until you wake up. */
+    var dream by mutableStateOf<Home.Dream?>(null)
+    /** The weapon on the anvil, waiting to be kept or rerolled. */
+    var forged by mutableStateOf<Item?>(null); private set
+
+    fun openHome() {
+        if (phase != Phase.exploring && phase != Phase.floorCleared) return
+        showingHome = true
+        Speech.announce("Home. Your dwelling on the edge of the dungeon. Rest, store gold, and upgrade your skills here.", 0.6)
+    }
+
+    fun closeHome() {
+        showingHome = false
+        dream = null
+        Speech.announce("Back in the dungeon.", 0.4)
+    }
+
+    /** Home spends and stores your global gold; the run's gold mirrors it. */
+    private fun syncGold() {
+        run.gold = game.wallet.gold
+        persist()
+        bump()
+    }
+
+    fun buyHome(): String {
+        if (!Home.buyHome(game.store, game.wallet)) {
+            Speech.announce("Not enough gold.")
+            return "Not enough gold. Need ${Home.cost}g, have ${game.wallet.gold}g."
+        }
+        syncGold()
+        Speech.announce("Home purchased! Your dwelling is now available from the dungeon action buttons.")
+        return ""
+    }
+
+    fun buyBed(): String {
+        if (!Home.buyBed(game.store, game.wallet)) {
+            Speech.announce("Not enough gold.")
+            return "Need ${Home.bedCost}g."
+        }
+        syncGold()
+        Speech.announce("Bed purchased! Sleep at home to restore HP and SP fully.")
+        return ""
+    }
+
+    fun sleep() {
+        val r = run
+        val dr = Home.sleep(r, game.store, dice) ?: run {
+            Speech.announce("Not enough rooms explored to sleep yet.")
+            return
+        }
+        game.updateCharacter(characterIndex) { it.extra["dream"] = JsonPrimitive(dr.id) }
+        persist()
+        bump()
+        dream = dr
+        Speech.announce("You sleep deeply. HP and SP fully restored. ${dr.title}. ${dr.story} ${dr.buff}")
+    }
+
+    fun deposit(amount: Int): String {
+        if (amount <= 0) return "Enter a valid amount."
+        if (amount > game.wallet.gold) return "Only have ${game.wallet.gold}g."
+        Home.deposit(amount, game.store, game.wallet)
+        syncGold()
+        val safe = Home.safe(game.store)
+        Speech.announce("Deposited $amount gold. Safe holds $safe gold.")
+        return "Deposited ${amount}g. Safe: ${safe}g."
+    }
+
+    fun withdraw(amount: Int): String {
+        if (amount <= 0) return "Enter a valid amount."
+        val safe = Home.safe(game.store)
+        if (amount > safe) return "Safe only has ${safe}g."
+        Home.withdraw(amount, game.store, game.wallet)
+        syncGold()
+        Speech.announce("Withdrew $amount gold from the safe.")
+        return "Withdrew ${amount}g. Safe remaining: ${safe - amount}g."
+    }
+
+    private var fireworksReady = 0L
+
+    /** The Fireworks Corner: 50 to 99 XP, every 8 seconds, July 4th only. */
+    fun launchFireworks(): String {
+        if (Events.active() != "july4") return "The Fireworks Corner is only available during the Fourth of July event."
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < fireworksReady) {
+            Speech.announce("The fireworks are reloading. Wait a moment.")
+            return "The fireworks are reloading. Wait a moment."
+        }
+        fireworksReady = now + 8000
+        val xp = 50 + dice.roll(0..49)
+        val levels = Progression.gainXP(run, xp)
+        add("🎆 You launch fireworks into the night sky! +$xp XP")
+        if (levels > 0) levelUp = run.level
+        persist()
+        bump()
+        Speech.announce("Fireworks launched! Beautiful. You earned $xp experience points.")
+        return "🎆 +$xp XP!"
+    }
+
+    fun useSkillOrb(index: Int): String {
+        val (used, msg) = Home.useSkillOrb(index, run.cls, game.store)
+        if (used) { run.skillLevels = Home.skillLevels(game.store); persist(); bump() }
+        Speech.announce(msg)
+        return msg
+    }
+
+    fun upgradeSkill(name: String): String {
+        val msg = Home.upgradeSkill(run.cls, name, game.store, game.wallet)
+        if ("upgraded" in msg) {
+            run.skillLevels = Home.skillLevels(game.store)
+            syncGold()
+            Speech.announce(msg)
+            return msg.replace(".", "!")
+        }
+        Speech.announce(msg)
+        return msg
+    }
+
+    /** Activate or deactivate a minion; it joins the fight right away. */
+    fun toggleMinion(m: Minion): String {
+        if (Home.activeMinion(game.store)?.id == m.id) {
+            Home.setActive(null, game.store)
+            run.minion = null
+            persist()
+            Speech.announce("${m.name} deactivated.")
+            return "Minion deactivated."
+        }
+        Home.setActive(m.id, game.store)
+        run.minion = m
+        persist()
+        Speech.announce("${m.name} activated. They will fight alongside you.")
+        return "${m.name} will fight with you!"
+    }
+
+    fun releaseMinion(m: Minion) {
+        Home.release(m.id, game.store)
+        if (run.minion?.id == m.id) { run.minion = null; persist() }
+        Speech.announce("${m.name} released.")
+    }
+
+    fun forgeCraft(id: String): String {
+        val w = WeaponForge.craft(id, game.store, dice) ?: return "Not enough materials.".also { Speech.announce(it) }
+        forged = w
+        val range = w.weaponAttack
+        val fx = w.forgeEffect?.let { WeaponForge.effect(it) }
+        Speech.announce("Crafted ${w.name}! ATK ${range.first} to ${range.last}. " + (fx?.let { "Special effect: ${it.name}. ${it.desc}" } ?: "No special effect."))
+        return ""
+    }
+
+    fun forgeReroll(): String {
+        val w = forged ?: return ""
+        val out = WeaponForge.reroll(w, game.store, dice) ?: run {
+            Speech.announce("Not enough Iron Scraps to reroll. Need 2.")
+            return "Need 2 Iron Scraps to reroll."
+        }
+        forged = out
+        out.forgeEffect?.let { WeaponForge.effect(it) }?.let { Speech.announce("Rerolled! New effect: ${it.name}. ${it.desc}") }
+        return ""
+    }
+
+    fun forgeKeep(): String {
+        val w = forged ?: return ""
+        val kept = WeaponForge.keep(w, game.store)
+        // Into this run's pack too, so it can be equipped now.
+        run.inventory.add(kept)
+        forged = null
+        achievements.check()
+        persist()
+        bump()
+        Speech.announce("${kept.name} added to your inventory and your stash. Equip it from your inventory.")
+        return "${kept.name} added to your inventory!"
+    }
+
+    fun buyIngredient(id: String): String {
+        val msg = Alchemy.buy(id, game.store, game.wallet)
+        syncGold()
+        Speech.announce(msg)
+        return msg
+    }
+
+    fun brew(id: String): String {
+        val alch = run.cls == "Alchemist"
+        val b = Alchemy.craft(id, alch, game.store, dice) ?: run {
+            Speech.announce("Not enough ingredients.")
+            return "Not enough ingredients."
+        }
+        run.inventory.add(b.potion)
+        persist()
+        bump()
+        val p = b.potion
+        if (b.mishap) {
+            Speech.announce("Unstable brew! You got a ${p.name} instead.")
+            return "Something went wrong with the brew... You got: ${p.icon} ${p.name}. ${p.desc}"
+        }
+        Speech.announce("Crafted ${p.name}!" + if (alch) " Alchemist bonus applied." else "")
+        return "Crafted: ${p.icon} ${p.name}. ${p.desc}" + if (alch) " (Alchemist bonus applied!)" else ""
+    }
+
+    fun sellElixir(name: String) {
+        val msg = ElixirVendor.sell(name, run, game.wallet) ?: return
+        syncGold()
+        Speech.announce(msg)
+    }
+
+    fun buyDailyElixir(): String {
+        val msg = ElixirVendor.buy(run, game.store, game.wallet)
+        syncGold()
+        Speech.announce(msg)
+        return msg
+    }
+
+    /** Shown in combat when a Soul Trap is in the bag and the enemy isn't a boss. */
+    val canSoulTrap get() = phase == Phase.fighting && run.enemy?.isBoss == false && run.foes.isEmpty() && run.inventory.any { it.type == "soul-trap" }
+
+    /** Capture the enemy as a minion; the fight ends. */
+    fun soulTrap() {
+        val e = run.enemy ?: return
+        if (phase != Phase.fighting) return
+        val r = run
+        when (val res = Home.capture(r, game.store)) {
+            Home.CaptureResult.Boss -> Speech.announce("You cannot capture bosses.")
+            Home.CaptureResult.NoTrap -> Speech.announce("No Soul Trap in inventory.")
+            Home.CaptureResult.Duplicate -> Speech.announce("You already have a ${e.name} as a minion.")
+            Home.CaptureResult.Full -> Speech.announce("You already have ${Home.maxMinions} minions. Release one at Home first.")
+            is Home.CaptureResult.Captured -> {
+                add("🪤 ${e.name} captured as a minion!")
+                val done = r.roomsOnFloor >= r.floorRoomsNeeded
+                if (done) floorDone(r)
+                finish(if (done) Phase.floorCleared else Phase.exploring,
+                    "${e.name} has been captured. It is now your minion. You captured ${if (res.minion.tier == "elite") "an Elite " else "a "}${res.minion.name}! Find them in your Home under Minions." +
+                        if (done) " " + floorCompleteLine(r) else "")
+            }
+        }
     }
 
     // MARK: The Blacksmith

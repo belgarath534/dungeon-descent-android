@@ -52,6 +52,11 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
         BlacksmithScreen(b, model::closeBlacksmith)
         return
     }
+    if (model.showingHome) {
+        BackHandler { model.closeHome() }
+        HomeScreen(model)
+        return
+    }
     val r = model.run
     var bagOpen by remember { mutableStateOf(false) }
     var spells by remember { mutableStateOf<SpellPage?>(null) }
@@ -175,6 +180,7 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit, onSpells: (SpellPage
         ActionButton("📊 Level points (${r.levelPoints})", model::openLevelPoints,
             spoken = "Spend level points, ${r.levelPoints} to spend")
     }
+    ActionButton("🏠 Home", model::openHome, spoken = "Open your home: rest, store gold, upgrade skills")
     ActionButton("⚒ Blacksmith", model::openBlacksmith, spoken = "Open blacksmith, upgrade your equipped weapon or armor")
     ActionButton("✨ Arcane Shop", {
         onSpells(SpellPage.shop)
@@ -365,6 +371,7 @@ private fun Fight(model: RunModel, onSpells: () -> Unit) {
     ActionButton("💥 Heavy strike", { model.act(PlayerAction.heavy) }, spoken = "Heavy strike, powerful but can miss")
     ActionButton("🛡 Defend", { model.act(PlayerAction.defend) }, spoken = "Defend, reduces incoming damage")
     ActionButton("🏃 Flee", { model.act(PlayerAction.flee) }, spoken = "Attempt to flee combat")
+    if (model.canSoulTrap) ActionButton("🪤 Soul Trap", model::soulTrap, spoken = "Use a Soul Trap to capture ${e.name} as a minion")
     model.gun?.let { g ->
         val (text, spoken) = GunBelt.label(g)
         ActionButton(text, model::pullTrigger, spoken = spoken)

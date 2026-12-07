@@ -96,6 +96,14 @@ class ScreensTest {
         }
         rule.onNodeWithContentDescription("Close blacksmith").performScrollTo().performClick()
 
+        rule.onNodeWithContentDescription("Open your home", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("🏠 Your Home")).assertExists()
+        for (tab in listOf("Minions", "Forge", "Alchemy", "Vendor", "Guns", "Home")) {
+            rule.onAllNodesWithText(tab, substring = true).onFirst().performScrollTo().performClick()
+            assertEveryButtonIsLabelled("Home, $tab tab")
+        }
+        rule.onNodeWithContentDescription("Close home and return to dungeon").performScrollTo().performClick()
+
         rule.onNodeWithContentDescription("Open Arcane Shop", substring = true).performScrollTo().performClick()
         rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Arcane Shop", substring = true)).assertExists()
         assertEveryButtonIsLabelled("Arcane Shop")
