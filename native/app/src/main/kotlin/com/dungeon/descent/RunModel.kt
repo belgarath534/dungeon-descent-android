@@ -56,6 +56,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private var cardGen = 0
 
     private val dice = SystemDice()
+
+    /** The active bounty while it's running, for the dungeon banner. */
+    var bountyBanner by mutableStateOf(Bounties.banner(game.store)); private set
+
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var movePrefix = ""
     /** HP and bag size when the last action finished, to notice a drop to a quarter of your HP. */
@@ -207,6 +211,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Skills.unlocked(r).firstOrNull()?.let { add("✨ Starting skill: ${it.name}. ${it.desc}") }
         r.startNotes.forEach { add(it) }
         r.minion?.let { add("👾 ${it.name} fights beside you.") }
+        bounty(Bounties.Event.RunStarted)
         if (r.name.trim().lowercase() in listOf("leo", "leonardo")) {
             add("⚔ Leo enters the dungeon. The dungeon does not know what is coming.")
             Speech.announce("Leo. The dungeon has heard this name before. It fears it.", 3.5)
@@ -827,6 +832,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             achievements.record(GameEvent.EnemyKilled(e, r))
             game.recordBestiaryKill(e.name)
             if (reward.levelsGained > 0) { levelUp = r.level; achievements.record(GameEvent.LevelReached(r.level)) }
+            said += bountyKill(e, r)
             said += craftingDrops(e, r)
         }
         return said
@@ -912,6 +918,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             dropLine += " $milestone"
         }
         if (reward.levelsGained > 0) achievements.record(GameEvent.LevelReached(r.level))
+        dropLine += bountyKill(e, r)
         var said = "$spoken ${reward.message}$dropLine"
         HighScore.add("enemy_kills", 10, game.store)
         if (e.isElite) HighScore.add("elite_kills", 150, game.store)
@@ -1511,7 +1518,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         achievements.record(GameEvent.FloorReached(floor))
         achievements.setGlobalMax("bestFloor", floor.toDouble())
         journal("Descended to floor ${r.floor}. Kills so far: ${r.kills}. HP: ${r.hp}/${r.maxHp}.")
-        val questLine = milestone + questDone(r, game.dailyQuests.reachedFloor(floor, r.usedPotion)) + floorLine
+        val questLine = milestone + questDone(r, game.dailyQuests.reachedFloor(floor, r.usedPotion)) +
+            bounty(Bounties.Event.Floor(floor, r.dungeon, r.diedThisRun)) + floorLine
         if (Challenges.has(r, "no-shop") || Impossible.noMerchant(r, floor)) {
             shop = emptyList()
             phase = Phase.exploring
@@ -3058,6 +3066,22 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun add(text: String) {
         log.add(0, text)
         if (log.size > 200) log.removeAt(log.size - 1)
+    }
+
+    // MARK: Bounties
+
+    private fun bountyKill(e: Enemy, r: Run) = bounty(Bounties.Event.Kill(e.name, e.isElite, e.isBoss, r.dungeon))
+
+    /** Counts toward the active bounty; pays it out when done. */
+    private fun bounty(ev: Bounties.Event): String {
+        val done = Bounties.record(ev, game.store)
+        bountyBanner = Bounties.banner(game.store)
+        val b = done ?: return ""
+        Bounties.complete(b, game.store, game.wallet)
+        achievements.check()
+        add("📋 Bounty Complete! ${b.title}. +${b.gold} gold, +${b.trophies} trophies.")
+        Sfx.play(R.raw.sfx_unlock)
+        return " Bounty complete! ${b.title} finished. You earned ${b.gold} gold and ${b.trophies} ${if (b.trophies == 1) "trophy" else "trophies"}."
     }
 
     // MARK: Challenges

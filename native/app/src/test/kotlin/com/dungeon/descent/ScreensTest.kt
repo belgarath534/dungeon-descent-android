@@ -172,7 +172,7 @@ class ScreensTest {
         rule.onAllNodesWithText("Delete").onLast().performClick()
 
         for ((button, heading) in listOf("Bestiary" to "📖 The Bestiary", "Graveyard" to "⚰️ The Graveyard",
-            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
+            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
             rule.onNodeWithContentDescription(button, substring = true).performScrollTo().performClick()
             rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(heading)).onFirst().assertExists()
             assertEveryButtonIsLabelled(heading)
@@ -259,6 +259,30 @@ class ScreensTest {
             rule.onNode(isHeading() and androidx.compose.ui.test.hasText(cur.shop)).assertExists()
             assertEveryButtonIsLabelled("Seasonal shop")
         }
+    }
+
+    @Test fun registeringABounty() {
+        rule.onNodeWithContentDescription("Bounty Board:", substring = true).performScrollTo().performClick()
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val first = com.dungeon.descent.core.Bounties.today(game.store, com.dungeon.descent.core.SystemDice()).first()
+        rule.onNodeWithContentDescription("Register for ${first.title}").performScrollTo().performClick()
+        rule.onNodeWithText("📋 Active: ${first.title}", substring = true).assertExists()
+        assertEveryButtonIsLabelled("Bounty Board, active")
+        rule.onNodeWithContentDescription("Abandon ${first.title}").performScrollTo().performClick()
+        assertTrue("abandoned", com.dungeon.descent.core.Bounties.active(game.store) == null)
+    }
+
+    @Test fun bossRushFights() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Rush")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Boss Rush:", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Boss Rush")
+        rule.onNodeWithContentDescription("Begin Boss Rush").performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText(com.dungeon.descent.core.BossRush.bosses[0].name, substring = true)).assertExists()
+        assertEveryButtonIsLabelled("Boss Rush fight")
+        rule.onNodeWithContentDescription("Attack").performScrollTo().performClick()
+        rule.onAllNodesWithText("Boss 1 of 9", substring = true).onFirst().assertExists()
     }
 
     @Test fun forgingASpiritInTheBestiary() {

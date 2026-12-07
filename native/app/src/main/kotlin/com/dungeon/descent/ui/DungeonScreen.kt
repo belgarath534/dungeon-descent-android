@@ -229,6 +229,7 @@ private fun Status(r: Run) {
 @Composable
 private fun Exploring(model: RunModel, onSpells: (SpellPage) -> Unit, onPage: (RunPage) -> Unit, onSettings: () -> Unit) {
     val r = model.run
+    model.bountyBanner?.let { InfoText("📋 $it", color = Gold) }
     Heading("Directions")
     Row(Modifier.fillMaxWidth()) {
         for (d in listOf("north", "east", "south", "west")) {
