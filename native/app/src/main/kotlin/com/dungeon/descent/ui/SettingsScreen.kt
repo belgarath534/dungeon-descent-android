@@ -110,6 +110,19 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
             Speech.announce("Dungeon unlocks repaired. If you completed a dungeon your next dungeon should now be available.")
         }, spoken = "Repair dungeon unlocks now")
 
+        Heading("💬 Chat")
+        val chat = remember { com.dungeon.descent.GlobalChat(game.store, game.chatBackend) }
+        var nameDraft by remember { mutableStateOf("") }
+        var nameStatus by remember { mutableStateOf("") }
+        androidx.compose.material3.OutlinedTextField(nameDraft, { nameDraft = it.take(20) }, Modifier.fillMaxWidth(),
+            label = { Text("Chat username" + (chat.username?.let { ", currently $it" } ?: "")) }, singleLine = true)
+        ActionButton("Save Username", {
+            nameStatus = chat.setUsername(nameDraft)?.also { Speech.announce(it) } ?: "Username saved: ${nameDraft.trim()}"
+        }, spoken = "Save chat username")
+        if (nameStatus.isNotEmpty()) InfoText(nameStatus, color = Gold)
+        InfoText(if (chat.blockedCount == 0) "You have not blocked anyone." else "You have blocked ${chat.blockedCount} player${if (chat.blockedCount == 1) "" else "s"}.", color = Dim)
+        ActionButton("Unblock Everyone", { chat.unblockAll(); tick++ }, spoken = "Unblock everyone and show hidden messages again")
+
         Heading("🧪 Beta Features")
         InfoText("These features are experimental and still being tested. They may change or be removed in future updates.", color = Dim)
         Option("🧊 3D Mode", "Walls and doors are real: every door calls to you from where it is, and Echo-Location sounds out the room. Use headphones. Starts with the next floor, or your next step in a run.",

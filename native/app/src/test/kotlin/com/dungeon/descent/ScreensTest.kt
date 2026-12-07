@@ -426,6 +426,33 @@ class ScreensTest {
         rule.onAllNodesWithText("Hunt ended.", substring = true).onFirst().assertExists()
     }
 
+    @Test fun chattingReportingAndBlocking() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val posted = mutableListOf<Map<String, Any>>()
+        game.chatBackend = object : ChatBackend {
+            override fun listen(onList: (List<GlobalChat.Message>) -> Unit, onError: () -> Unit): () -> Unit {
+                onList(listOf(GlobalChat.Message("m1", "Troll", "hello there", System.currentTimeMillis() - 120_000.0, false)))
+                return {}
+            }
+            override fun post(fields: Map<String, Any>, onError: () -> Unit) { posted += fields }
+        }
+        rule.onNodeWithContentDescription("Global Chat:", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Chat")
+        rule.onNodeWithContentDescription("Troll said hello there. 2m ago").assertExists()
+        rule.onNode(hasSetTextAction()).performTextInput("x")
+        rule.onNodeWithContentDescription("Set username").performScrollTo().performClick()
+        rule.onNodeWithText("Username must be at least 2 characters.").assertExists()
+        rule.onNode(hasSetTextAction()).performTextInput("ena")
+        rule.onNodeWithContentDescription("Set username").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Good class, assassin")
+        rule.onNodeWithContentDescription("Send message").performScrollTo().performClick()
+        rule.onNodeWithText("I agree").performClick()
+        assertTrue("sent once, as xena", posted.size == 1 && posted[0]["username"] == "xena" && posted[0]["message"] == "Good class, assassin")
+        rule.onNodeWithContentDescription("Block Troll").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Block Troll, confirm").performClick()
+        rule.onAllNodesWithContentDescription("Troll said hello there.", substring = true).assertCountEquals(0)
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")

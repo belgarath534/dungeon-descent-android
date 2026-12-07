@@ -9,6 +9,8 @@ work = "2.12.0"
 robolectric = "4.18.1"
 
 [libraries]
+firebase-bom = { module = "com.google.firebase:firebase-bom", version = "33.7.0" }
+firebase-database = { module = "com.google.firebase:firebase-database" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

@@ -79,6 +79,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             primary = chars.isEmpty(),
         )
         Heading("More")
+        ActionButton("💬 Global Chat", { onPlace("chat") }, spoken = "Global Chat: talk with players on iPhone, Android and the web")
         // The event banner, December's Advent Calendar and the event's shop.
         val banner = com.dungeon.descent.core.Events.bannerLines()
         if (banner.isNotEmpty()) InfoText(banner.joinToString("\n"), color = Gold)

@@ -121,6 +121,10 @@ class MainActivity : ComponentActivity() {
                                 "events" -> com.dungeon.descent.ui.EventsScreen(back)
                                 "siege" -> com.dungeon.descent.ui.SiegeScreen(game, back)
                                 "mine" -> com.dungeon.descent.ui.MineScreen(game, back)
+                                "chat" -> {
+                                    val chat = remember { GlobalChat(game.store, game.chatBackend) }
+                                    com.dungeon.descent.ui.ChatScreen(chat, back)
+                                }
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->
                                     val endless = { screen = Screen.Endless; if (game.afk.isRunning) game.afk.resume() }

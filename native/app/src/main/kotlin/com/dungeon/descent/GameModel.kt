@@ -213,6 +213,9 @@ class GameModel(ctx: Context) {
     }
 
     /** Endless Descent: one per app, so the screen and the background worker share it. */
+    /** Global Chat's messages: Firebase, or a stand-in under tests. */
+    var chatBackend: ChatBackend = FirebaseChat(this)
+
     val afk by lazy { afkStarted = true; AFKModel(this) }
     private var afkStarted = false
 
