@@ -1,0 +1,91 @@
+package com.dungeon.descent.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.dp
+import com.dungeon.descent.GameModel
+import com.dungeon.descent.Speech
+import com.dungeon.descent.core.PlayerCharacter
+
+/** The character list: the first screen. */
+@Composable
+fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, onCreate: () -> Unit) {
+    val chars = game.characters
+    // Which characters have a run waiting: read once per change of the list, not every frame.
+    val saved = remember(chars) { chars.indices.associateWith { game.savedRun(it) } }
+    var deleting by remember { mutableStateOf<Int?>(null) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Heading("Dungeon Descent", big = true)
+        InfoText(
+            "💰 ${game.gold}   💎 ${game.diamonds}   🔴 ${game.rubies}",
+            spoken = "Wallet: ${game.gold} gold, ${game.diamonds} diamonds, ${game.rubies} rubies.",
+        )
+
+        Heading("Your Characters")
+        if (chars.isEmpty()) InfoText("No characters yet. Create one to begin your descent.")
+        chars.forEachIndexed { i, ch ->
+            val run = saved[i]
+            Block {
+                Heading(ch.name)
+                InfoText(describe(ch) + (run?.let { "\nRun in progress: floor ${it.floor}, ${it.hp} of ${it.maxHp} HP." } ?: ""))
+                if (run != null) {
+                    ActionButton("Continue run", { onPlay(i, true) },
+                        spoken = "Continue ${ch.name}'s run on floor ${run.floor}", primary = true)
+                    ActionButton("Start over", { game.clearRun(i); onPlay(i, false) },
+                        spoken = "Abandon the saved run and start ${ch.name} over")
+                } else {
+                    ActionButton("Enter ${ch.dungeon}", { onPlay(i, false) },
+                        spoken = "Play ${ch.name}: enter ${ch.dungeon}", primary = true)
+                }
+                ActionButton("Delete", { deleting = i }, spoken = "Delete ${ch.name}")
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        }
+        ActionButton(
+            if (game.isRosterFull) "Roster full" else "Create a character",
+            onCreate,
+            spoken = if (game.isRosterFull) "Roster full. Delete a character to make room." else "Create a new character",
+            enabled = !game.isRosterFull,
+            primary = chars.isEmpty(),
+        )
+    }
+
+    deleting?.let { i ->
+        val name = chars.getOrNull(i)?.name ?: return@let
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete $name?") },
+            text = { Text("$name goes to the Graveyard. This cannot be undone.") },
+            confirmButton = {
+                TextButton({ deleting = null; game.buryCharacter(i); Speech.announce("$name was laid to rest in the Graveyard.") }) { Text("Delete") }
+            },
+            dismissButton = { TextButton({ deleting = null }) { Text("Keep") } },
+            modifier = Modifier.fillMaxWidth().semantics { traversalIndex = -1f },
+        )
+    }
+}
+
+private fun describe(ch: PlayerCharacter): String {
+    val level = ch.persistLevel ?: 1
+    val parts = mutableListOf("Level $level ${ch.race} ${ch.cls}, ${ch.prof}.", "${ch.dungeon}, ${ch.difficulty}.")
+    if (ch.hardcoreMode) parts += "Hardcore."
+    if (ch.completed) parts += "Conquered."
+    return parts.joinToString(" ")
+}
