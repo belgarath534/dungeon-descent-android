@@ -16,8 +16,8 @@ import java.time.LocalTime
  * One dungeon run in progress (RunModel.swift). Saved after every action so it
  * survives the app being closed.
  *
- * Not here yet (each needs its own screen first): 3D Mode, the Time
- * Descender's Clock, the Blacksmith and Home in a run, guns and spells.
+ * Not here yet (each needs its own screen first): 3D Mode, the Blacksmith
+ * and Home in a run, guns and spells.
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
@@ -74,6 +74,9 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add("Run resumed on floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}.")
             if (grown.isNotEmpty()) add("🔨 Your gear caught up with your other heroes: " + grown.joinToString(", ") + ".")
             saved.enemy?.let { e -> if (Medusa.isMedusa(e) && e.isDead) medusaChoice = true }
+            saved.enemy?.takeIf { TimeDescender.isClock(it) && saved.inCombat }?.let {
+                if (TimeDescender.hasChronoArmor(saved)) clockWindow = true else clockCycle(3.0)
+            }
             saved.hunter?.let { h ->
                 add(Hunter.line(h.dist))
                 hunterChoice = h.dist <= 2 && phase != Phase.fighting
@@ -578,6 +581,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             Speech.announce("No Retreat. Berserkers do not run.")
             return
         }
+        if (run.enemy?.let { TimeDescender.isClock(it) } == true) { clockHit(action); return }
         val r = run
         val options = Combat.Options(settings.classTraits)
         val result = if (bomb) Combat.throwBomb(r, dice, options) else Combat.takeTurn(r, action, dice, options)
@@ -688,6 +692,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             if (gold > 0) game.wallet.addGold(gold)
             add(line)
             Speech.announce(line, 2.6)
+        }
+        if (TimeDescender.isDescender(e)) {
+            if (TimeDescender.isClock(e)) clockVictory(spoken) else startClock(spoken)
+            return
         }
         val reward = Progression.rewardKill(r, e, dice, game.wallet)
         add(reward.message)
@@ -1059,6 +1067,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun useSkill(effect: String) {
         if (riddle != null || rhythm != null || medusaChoice) return
         if (phase != Phase.fighting) return
+        if (run.enemy?.let { TimeDescender.isClock(it) } == true) {
+            Speech.announce("Only Attack, Heavy Strike and Defend work against The Clock.")
+            return
+        }
         val r = run
         val newSkill = effect !in r.skillsUsed
         val result = Skills.use(r, effect, dice, Combat.Options(settings.classTraits))
@@ -2056,6 +2068,119 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val h = run.conductor ?: return
         Speech.announce(if (h.silent) "Silence. Don't move. Step ${h.step} of ${h.length}."
             else "The music is playing. Step ${h.step} of ${h.length}. ${h.left} to the door.")
+    }
+
+    // MARK: The Time Descender
+
+    /** The Clock is striking: your buttons wait for the pause. */
+    var clockTicking by mutableStateOf(false); private set
+    private var clockWindow = false
+    /** Bumped to cancel the clock's pending strikes. */
+    private var clockGen = 0
+
+    /** Phase two: the Descender falls and The Clock begins. */
+    private fun startClock(spoken: String) {
+        val r = run
+        r.enemy = TimeDescender.clock
+        r.inCombat = true
+        r.defending = false
+        phase = Phase.fighting
+        add("⚡ Switching to Phase 2. The Clock.")
+        persist()
+        bump()
+        if (TimeDescender.hasChronoArmor(r)) {
+            clockWindow = true
+            add("✨ Chrono Armor resonates. The clock's power is nullified.")
+            Speech.announce("$spoken Switching to Phase 2. The Clock. Your Chrono Armor negates the clock. Strike freely.", 0.6)
+            return
+        }
+        Speech.announce("$spoken Switching to Phase 2. The Clock. It strikes 3 times, 5 seconds apart. You cannot act until it pauses. Then strike once.", 0.6)
+        clockCycle(4.0)
+    }
+
+    private fun onClock() = phase == Phase.fighting && run.enemy?.let { TimeDescender.isClock(it) } == true
+
+    /** Three strikes, 5 seconds apart, then the window. */
+    private fun clockCycle(delay: Double) {
+        val gen = ++clockGen
+        clockWindow = false
+        clockTicking = true
+        fun later(seconds: Double, then: () -> Unit) =
+            main.postDelayed({ if (gen == clockGen && onClock()) then() else if (gen == clockGen) clockTicking = false }, (seconds * 1000).toLong())
+        later(delay) {
+            add("⏰ The clock begins.")
+            Speech.announce("The clock begins.")
+            fun strike(n: Int) {
+                later(5.0) {
+                    if (n > 3) {
+                        clockTicking = false
+                        clockWindow = true
+                        add("⏱ The clock pauses. Attack now.")
+                        Speech.announce("The clock pauses. Your turn. Attack precisely. Heavy strike may miss.")
+                        return@later
+                    }
+                    val hit = TimeDescender.tick(run, dice)
+                    val line = "⏰ Tick $n of 3. The clock strikes for $hit. HP: ${run.hp} of ${run.maxHp}."
+                    add(line)
+                    Tones.clockStrike()
+                    if (run.isDead) {
+                        clockTicking = false
+                        playerDied("The Clock", line)
+                        // Revived (a Phoenix Feather, a life): the clock starts over.
+                        if (!run.isDead && onClock()) clockCycle(3.0)
+                        return@later
+                    }
+                    persist()
+                    bump()
+                    Speech.announce(line)
+                    strike(n + 1)
+                }
+            }
+            strike(1)
+        }
+    }
+
+    private fun clockHit(action: PlayerAction) {
+        if (!clockWindow) {
+            Speech.announce(if (clockTicking) "The clock is striking. Wait for it to pause." else "Wait for the clock.")
+            return
+        }
+        if (action == PlayerAction.flee) {
+            Speech.announce("You cannot flee from The Clock.")
+            return
+        }
+        val r = run
+        val line = TimeDescender.strike(r, action == PlayerAction.heavy, action == PlayerAction.defend, dice)
+        add(line)
+        if (r.enemy?.isDead == true) { clockVictory(line); return }
+        persist()
+        bump()
+        if (TimeDescender.hasChronoArmor(r)) { Speech.announce(line); return }
+        Speech.announce("$line The clock endures. Another cycle begins.")
+        clockCycle(2.0)
+    }
+
+    private fun clockVictory(spoken: String) {
+        clockGen++
+        clockTicking = false
+        clockWindow = false
+        val r = run
+        val levelBefore = r.level
+        val (gold, armor) = TimeDescender.victory(r, game.store, dice)
+        game.wallet.addGold(gold)
+        r.kills += 1
+        achievements.increment("timeDescenderDefeated")
+        achievements.trackGlobal("totalKills")
+        achievements.check()
+        var msg = "⏳ The Time Descender crumbles. Time flows normally again. +$gold gold, +120 XP."
+        if (armor) msg += " ✨ LEGENDARY DROP: Chrono Armor! The clock will never bind you again."
+        add(msg)
+        if (r.level > levelBefore) {
+            levelUp = r.level
+            if (r.skillChoices.isEmpty()) Skills.offer(r, dice)
+            msg += " Level up! You are now level ${r.level}."
+        }
+        finish(if (r.roomsOnFloor >= r.floorRoomsNeeded && r.roomsOnFloor > 0) Phase.floorCleared else Phase.exploring, "$spoken $msg")
     }
 
     // MARK: Medusa

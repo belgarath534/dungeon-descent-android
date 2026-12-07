@@ -53,6 +53,13 @@ object Tones {
         play(stereo(0.2, 0f) { t, i -> vol * min(1.0, i / 80.0) * min(1.0, (0.2 - t) * 40) * sin(2 * PI * 160 * t) })
     }
 
+    /** The Clock strikes: a low bell with a long ring. */
+    fun clockStrike() {
+        play(stereo(1.2, 0f) { t, i ->
+            min(1.0, i / 100.0) * exp(-3.0 * t) * (0.45 * sin(2 * PI * 196 * t) + 0.2 * sin(2 * PI * 392 * t) + 0.1 * sin(2 * PI * 587 * t))
+        })
+    }
+
     /** Builds [seconds] of 16-bit stereo; [pan] from -1 (left) to 1 (right). */
     private fun stereo(seconds: Double, pan: Float, wave: (t: Double, i: Int) -> Double): ShortArray {
         val n = (RATE * seconds).toInt()

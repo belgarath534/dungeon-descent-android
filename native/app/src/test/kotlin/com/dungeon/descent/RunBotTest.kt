@@ -221,6 +221,49 @@ class RunBotTest {
         m.fleeDungeon()
     }
 
+    @Test fun theTimeDescendersClock() {
+        val m = shadowRun("Tock")
+        val r = m.run
+        val d = com.dungeon.descent.core.TimeDescender.encounter(r.also { it.floor = 6 }, object : com.dungeon.descent.core.Dice {
+            override fun roll(range: IntRange) = range.first
+            override fun chance(p: Double) = true
+        })
+        assertTrue("the Time Descender can be met", d != null)
+        // Into the first fight, then swap in the Descender.
+        var walk = 0
+        while (m.phase != Phase.fighting && walk++ < 80) {
+            r.conductor = null; r.stalker = null
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        r.foes = emptyList()
+        com.dungeon.descent.core.Combat.begin(r, d!!)
+        var swings = 0
+        while (r.enemy?.let { com.dungeon.descent.core.TimeDescender.isClock(it) } != true && m.phase == Phase.fighting && swings++ < 20) {
+            r.enemy?.hp = 1
+            r.hp = r.maxHp
+            m.act(PlayerAction.attack)
+        }
+        assertTrue("phase two: The Clock: ${r.enemy?.name} ${m.phase} ${m.log.take(4)}", r.enemy?.let { com.dungeon.descent.core.TimeDescender.isClock(it) } == true && m.clockTicking)
+        val looper = ShadowLooper.shadowMainLooper()
+        m.act(PlayerAction.attack)
+        assertTrue("no striking while it ticks", m.log.none { it.startsWith("Miss") })
+        var guard = 0
+        while (r.enemy != null && m.phase == Phase.fighting && guard++ < 30) {
+            r.hp = r.maxHp
+            looper.idleFor(java.time.Duration.ofSeconds(25))
+            assertTrue("the clock paused", !m.clockTicking)
+            m.act(PlayerAction.attack)
+        }
+        assertTrue("the clock fell: ${m.log.take(3)}", m.log.any { it.contains("The Time Descender crumbles") })
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
@@ -316,13 +359,14 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} stalker ${r.stalker} conductor ${r.conductor} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} stalker ${r.stalker} conductor ${r.conductor} clock ${m.clockTicking} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
-            if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
+            if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(8)}; said ${m.eventText})"
             when {
                 m.bossRetry != null -> m.acceptBossRetry(rnd.nextBoolean())
                 m.rhythm != null -> ShadowLooper.idleMainLooper(12, TimeUnit.SECONDS)
+                m.clockTicking -> ShadowLooper.idleMainLooper(6, TimeUnit.SECONDS)
                 m.riddle != null -> m.answerRiddle(if (rnd.nextBoolean()) m.riddle!!.correct else rnd.nextInt(3))
                 m.hunterChoice -> if (rnd.nextInt(3) == 0) m.hunterFight() else m.hunterRun()
                 m.medusaChoice -> if (rnd.nextBoolean()) m.medusaRaise() else m.medusaLower()

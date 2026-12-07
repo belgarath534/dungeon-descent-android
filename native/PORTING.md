@@ -92,8 +92,9 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    her father is found) are in, and the Shadow World stalker floor (its
    growl loops on the side it is on and grows louder as it comes), and the
    Conductor's hall (its lullaby slows and goes flat before it stops; step
-   only while it plays).
-   Next: the special modes (3D, the Clock, spells, guns,
+   only while it plays), and the Time Descender's second phase, The Clock
+   (three strikes, then one window to hit back).
+   Next: the special modes (3D, spells, guns,
    Home, the Blacksmith), settings, and
    the main menu's other places (Graveyard, Bestiary, shops).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

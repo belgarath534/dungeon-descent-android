@@ -253,6 +253,7 @@ private fun Fight(model: RunModel) {
             color = if (left <= 30) Danger else Gold)
     }
     InfoText("${e.icon} ${e.name}: ${e.hp}/${e.maxHp} HP", spoken = "${e.name}, ${e.hp} of ${e.maxHp} HP.", color = Danger)
+    if (model.clockTicking) InfoText("⏰ The clock is striking. Wait for it to pause.", color = Danger)
     if (r.foes.isNotEmpty()) {
         Heading("Other enemies")
         r.foes.forEachIndexed { i, f ->
