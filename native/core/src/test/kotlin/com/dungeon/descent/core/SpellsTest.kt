@@ -84,7 +84,7 @@ class SpellsTest {
     }
 }
 
-/** Ports ClassTraitTests that don't need a fight. */
+/** Ports ClassTraitTests. */
 class ClassTraitsTest {
     private fun newRun(cls: String, dungeon: String = "Crypt of Malachar", traits: Boolean = true): Run {
         val r = Run(PlayerCharacter.create("C", cls, "Human", "Thief", dungeon, Difficulty.WANDERER))
@@ -106,6 +106,73 @@ class ClassTraitsTest {
         assertEquals(3.0, newRun("Cleric").potionMult)
         assertFalse(ClassTraits.canFlee(newRun("Berserker")))
         assertTrue(ClassTraits.canFlee(newRun("Berserker", traits = false)))
+    }
+
+    private val dummy get() = Enemy(name = "Dummy", icon = "", hp = 500, maxHp = 500, atk = 10..10, gold = 1..1)
+
+    @Test fun openingShotEveryFight() {
+        repeat(2) {
+            val r = newRun("Ranger")
+            Combat.begin(r, dummy)
+            val log = mutableListOf<String>()
+            val d = LoadedDice()
+            assertEquals(35, ClassTraits.attack(r, 20, d, log))
+            assertEquals(20, ClassTraits.attack(r, 20, d, log))
+        }
+    }
+
+    @Test fun firstBloodEveryFight() {
+        val r = newRun("Assassin")
+        Combat.begin(r, dummy)
+        assertTrue(ClassTraits.firstBloodCrit(r))
+        assertFalse(ClassTraits.firstBloodCrit(r))
+        Combat.begin(r, dummy)
+        assertTrue(ClassTraits.firstBloodCrit(r))
+    }
+
+    @Test fun killsFloorsAndRooms() {
+        val w = newRun("Warlock")
+        w.hp = 10
+        assertFalse(ClassTraits.onKill(w, dummy, LoadedDice()).isEmpty())
+        assertEquals(15, w.hp)
+        val n = newRun("Necromancer")
+        n.hp = 10
+        ClassTraits.onKill(n, dummy, LoadedDice(chances = listOf(true)))
+        assertEquals("Dummy", n.raised?.name)
+        Combat.begin(n, dummy)
+        assertNull(n.raised)
+        assertNotNull(n.fight.ally)
+        val war = newRun("Warrior")
+        war.floor = 3
+        ClassTraits.onFloor(war)
+        assertEquals(1, war.atkBonus)
+        val dr = newRun("Druid", dungeon = "The Hollow")
+        dr.hp = 10
+        assertNotNull(ClassTraits.onRoom(dr))
+        assertEquals(13, dr.hp)
+    }
+
+    @Test fun undyingResolveOnTheLastLife() {
+        val r = newRun("DeathKnight")
+        val log = mutableListOf<String>()
+        r.hp = 0
+        r.lives = 2
+        assertFalse(ClassTraits.undying(r, log))
+        r.lives = 1
+        assertTrue(ClassTraits.undying(r, log))
+        assertEquals(1, r.hp)
+        r.hp = 0
+        assertFalse(ClassTraits.undying(r, log), "once a run")
+    }
+
+    @Test fun monkIronBodyAndAvoids() {
+        val m = newRun("Monk")
+        m.def = 4
+        m.hp = m.maxHp
+        assertEquals(0, ClassTraits.defense(m))
+        m.hp = 1
+        assertEquals(m.totalDef, ClassTraits.defense(m))
+        assertTrue(ClassTraits.avoids(m, dummy, LoadedDice(chances = listOf(true)), mutableListOf()))
     }
 
     @Test fun shamanDoublesTheGoodSideOfTheWeather() {

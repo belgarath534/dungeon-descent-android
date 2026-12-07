@@ -84,7 +84,7 @@ class NewHeroesTest {
     }
 }
 
-/** Ports RarityTests. */
+/** Ports RarityTests (the Apocalypse loop test is in SkillsTest). */
 class RarityTest {
     private fun newRun(cls: String = "Warrior") =
         Run(PlayerCharacter.create("R", cls, "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
@@ -115,27 +115,6 @@ class RarityTest {
         assertEquals(18, leg.defBase)
         assertTrue(leg.rarityEffect in listOf("juggernaut", "unbreakable"))
         assertEquals(axe, Rarity.apply(tier("common"), axe, dice))
-    }
-
-    @Test fun apocalypseCannotLoopFreeSkills() {
-        fun run(cls: String) = newRun(cls).also { it.equippedWeapon = withEffect(axe, "apocalypse") }
-        val d = LoadedDice()
-        val s = run("Sorcerer")
-        s.unlockedSkills = listOf("arcane-armor")
-        Combat.begin(s, dummy)
-        assertTrue(Skills.use(s, "arcane-armor", d).acted)
-        repeat(100) { assertFalse(Skills.use(s, "arcane-armor", d).acted) }
-        assertEquals(40, s.fight.shield)
-        val m = run("Monk")
-        m.unlockedSkills = listOf("enlightenment")
-        Combat.begin(m, dummy)
-        val maxSp = m.maxSp
-        assertTrue(Skills.use(m, "enlightenment", d).acted)
-        repeat(50) { assertFalse(Skills.use(m, "enlightenment", d).acted) }
-        assertEquals(maxSp + 10, m.maxSp)
-        Combat.begin(m, dummy)
-        assertTrue(Skills.use(m, "enlightenment", d).acted)
-        assertEquals(maxSp + 20, m.maxSp)
     }
 
     @Test fun weaponEffects() {

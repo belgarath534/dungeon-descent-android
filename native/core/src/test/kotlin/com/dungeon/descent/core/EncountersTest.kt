@@ -374,6 +374,11 @@ class GravesTest {
         assertNull(Encounters.event("grave-g1"))
     }
 
+    @Test fun noGravesNoGraveEvents() {
+        val r = freshRun()
+        for (seed in 0 until 400) assertFalse(Encounters.rollEvent(r, SeededDice(seed.toULong()))?.id?.startsWith("grave-") ?: false)
+    }
+
     @Test fun leavingGoldCostsTheGiverAndBlesses() {
         val store = MemoryStore(); val wallet = Wallet(store)
         val r = freshRun()
@@ -428,6 +433,15 @@ class GravesTest {
         assertFalse(r.inventory.any { it.name == "Frostbrand Sword" })
         assertNull(r.pendingEvent)
         assertEquals(emptyList(), r.graves)
+    }
+
+    @Test fun nothingToGiveWaits() {
+        val store = MemoryStore()
+        val r = freshRun()
+        r.graves = listOf(grave("g1"))
+        r.inventory = mutableListOf()
+        r.pendingEvent = "grave-g1"
+        assertTrue(Encounters.choose(2, r, LoadedDice(), Wallet(store), store = store).retry)
     }
 
     @Test fun respectsAndWalkingOn() {
