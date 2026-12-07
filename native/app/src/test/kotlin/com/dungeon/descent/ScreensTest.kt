@@ -172,7 +172,7 @@ class ScreensTest {
         rule.onAllNodesWithText("Delete").onLast().performClick()
 
         for ((button, heading) in listOf("Bestiary" to "📖 The Bestiary", "Graveyard" to "⚰️ The Graveyard",
-            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "The Spire:" to "🗼 The Spire", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
+            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "Void Mode:" to "🌑 Void Mode", "The Spire:" to "🗼 The Spire", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
             rule.onNodeWithContentDescription(button, substring = true).performScrollTo().performClick()
             rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(heading)).onFirst().assertExists()
             assertEveryButtonIsLabelled(heading)
@@ -283,6 +283,15 @@ class ScreensTest {
         assertEveryButtonIsLabelled("Boss Rush fight")
         rule.onNodeWithContentDescription("Attack").performScrollTo().performClick()
         rule.onAllNodesWithText("Boss 1 of 9", substring = true).onFirst().assertExists()
+    }
+
+    @Test fun voidModeFights() {
+        rule.onNodeWithContentDescription("Void Mode:", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Begin Void Mode", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Wandering Warrior", substring = true)).assertExists()
+        assertEveryButtonIsLabelled("Void Mode fight")
+        rule.onNodeWithContentDescription("Dark Strike", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Turn 2", substring = true).assertExists()
     }
 
     @Test fun forgingASpiritInTheBestiary() {
