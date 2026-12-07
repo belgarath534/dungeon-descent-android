@@ -87,7 +87,10 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    move and each won fight, with its pulse and heartbeat; fight it or run
    at two rooms; caught costs a life. Sound effects are the game's own files
    (heartbeat, jump scare, growl) in res/raw.
-   Next: the special modes (stalker, conductor, 3D, riddles,
-   rhythm, boss timer, spells, guns, Home, the Blacksmith), settings, and
+   Boss riddles (with their timer), the boss timer, the Abyssal rhythm and
+   the Medusa choice (raise the shield or lower it; she walks with you until
+   her father is found) are in.
+   Next: the special modes (stalker, conductor, 3D, the Clock, spells, guns,
+   Home, the Blacksmith), settings, and
    the main menu's other places (Graveyard, Bestiary, shops).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

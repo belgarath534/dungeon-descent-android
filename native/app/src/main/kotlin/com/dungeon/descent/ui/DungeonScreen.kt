@@ -72,6 +72,12 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                     spoken = "Answer the call. Tap three times to the rhythm",
                     enabled = st == RunModel.RhythmStage.tap, primary = true)
             }
+            model.medusaChoice -> {
+                Heading("🐍 Medusa Falls")
+                InfoText("She is down. Her eyes are still closed. Raise the shield and end it, or lower it and wait.")
+                ActionButton("🛡 Raise the Shield", model::medusaRaise, spoken = "Raise the shield. Her gaze reflects and she turns to stone.", primary = true)
+                ActionButton("🤝 Lower the Shield", model::medusaLower, spoken = "Lower the shield. Close your eyes and wait.")
+            }
             model.riddle != null -> {
                 val q = model.riddle!!
                 Heading("❓ The Boss Speaks")

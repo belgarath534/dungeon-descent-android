@@ -17,9 +17,8 @@ import java.time.LocalTime
  * survives the app being closed.
  *
  * Not here yet (each needs its own screen first): the Stalker floor, the
- * Conductor's hall, Hunter Mode, 3D Mode, the Time Descender's Clock, the
- * Medusa choice, boss riddles, the Abyssal rhythm, the Echo Chamber's notes,
- * the boss timer, the Blacksmith and Home in a run, guns and spells.
+ * Conductor's hall, 3D Mode, the Time Descender's Clock, the Blacksmith and
+ * Home in a run, guns and spells.
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
@@ -75,6 +74,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             roomTitle = Rooms.floorName(saved.floor, saved.dungeon)
             add("Run resumed on floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}.")
             if (grown.isNotEmpty()) add("🔨 Your gear caught up with your other heroes: " + grown.joinToString(", ") + ".")
+            saved.enemy?.let { e -> if (Medusa.isMedusa(e) && e.isDead) medusaChoice = true }
             saved.hunter?.let { h ->
                 add(Hunter.line(h.dist))
                 hunterChoice = h.dist <= 2 && phase != Phase.fighting
@@ -220,6 +220,15 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         roomText = Rooms.description(r, d)
         val label = "Room ${r.roomsOnFloor} of ${r.floorRoomsNeeded}."
         var spoken = if (settings.verboseRooms) "$label $roomText" else label
+        // The Medusa arc: while she's with you, her father may be in this room.
+        if (Medusa.walksWithYou(r) && d.chance(Medusa.fatherChance(game.store))) {
+            val line = Medusa.reunion(r, game.store)
+            game.wallet.addGold(50)
+            achievements.increment("medusaReunion")
+            achievements.check()
+            add(line)
+            spoken += " " + line
+        }
 
         r.weather?.let { w ->
             if (w.roomHpLoss > 0) {
@@ -557,7 +566,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     // MARK: Fighting
 
     fun act(action: PlayerAction, bomb: Boolean = false) {
-        if (phase != Phase.fighting || riddle != null || rhythm != null) return
+        if (phase != Phase.fighting || riddle != null || rhythm != null || medusaChoice) return
         if (action == PlayerAction.defend && RunModifiers.noDefend(run)) { Speech.announce("Cannot defend in Berserk Mode."); return }
         if (action == PlayerAction.flee && !ClassTraits.canFlee(run)) {
             add("No Retreat — Berserkers cannot flee.")
@@ -660,6 +669,15 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         result?.rubiesGained?.let { if (it > 0) game.wallet.addRubies(it) }
         DamageTypes.remember(run, game.store)
         result?.achievements?.takeIf { it.isNotEmpty() }?.let { list -> list.forEach { achievements.increment(it) }; achievements.check() }
+        // Medusa falls: raise the shield or lower it.
+        if (Medusa.isMedusa(e) && !medusaResolved) {
+            medusaChoice = true
+            persist()
+            bump()
+            Speech.announce("$spoken Medusa is defeated. You have a choice. Raise the shield and end it. Or lower the shield and wait. What do you do?", 0.6)
+            return
+        }
+        medusaResolved = false
         val r = run
         Familiar.afterWin(r, Familiar.load(game.store))?.let { (line, gold) ->
             if (gold > 0) game.wallet.addGold(gold)
@@ -913,6 +931,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** All lives gone, or the character itself in Hardcore. */
     private fun runOver(killedBy: String, spoken: String) {
         val r = run
+        medusaStillLooking(r)
         r.weeklyKey?.let { key ->
             val score = Challenges.weeklyScore(r.floor, r.kills, false)
             val best = Challenges.recordWeekly(score, key, game.store)
@@ -955,6 +974,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     private fun victory(spoken: String) {
         val r = run
+        medusaStillLooking(r)
         phase = Phase.victory
         if (Spirits.awake(r)?.let { it.rarity != "starter" } == true) quest(r, "rarespirit")
         achievements.record(GameEvent.RunWon(r, r.diedThisRun, System.currentTimeMillis() / 1000.0 - r.startedAt))
@@ -1032,7 +1052,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun skillCost(s: Skill) = Skills.cost(s, run)
 
     fun useSkill(effect: String) {
-        if (riddle != null || rhythm != null) return
+        if (riddle != null || rhythm != null || medusaChoice) return
         if (phase != Phase.fighting) return
         val r = run
         val newSkill = effect !in r.skillsUsed
@@ -1799,6 +1819,49 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         parts += "HP ${r.hp} of ${r.maxHp}."
         r.enemy?.takeIf { !it.isDead }?.let { parts += "${it.name} ${it.hp}." }
         return parts.joinToString(" ")
+    }
+
+    // MARK: Medusa
+
+    /** Medusa is down: raise the shield or lower it. */
+    var medusaChoice by mutableStateOf(false); private set
+    private var medusaResolved = false
+
+    /** Raise the shield: she turns to stone, and it's a normal kill. */
+    fun medusaRaise() {
+        val e = run.enemy
+        if (!medusaChoice || e == null) return
+        medusaChoice = false
+        medusaResolved = true
+        val line = "You raise the shield. The gaze reflects. Medusa turns to stone."
+        add(line)
+        enemyDefeated(e, line)
+    }
+
+    /** Lower the shield: mercy. She walks with you until her father is found. */
+    fun medusaLower() {
+        if (!medusaChoice) return
+        medusaChoice = false
+        val r = run
+        val line = Medusa.spare(r)
+        add(line)
+        var said = line
+        if ("medusa-spirit" !in earnedSpirits) {
+            earnSpirit("medusa-spirit")
+            add("✦ Medusa spirit unlocked permanently. She guards those who showed her mercy.")
+            said += " Medusa spirit unlocked permanently. She guards those who showed her mercy."
+        }
+        achievements.increment("medusaMercy")
+        achievements.check()
+        finish(if (r.roomsOnFloor >= r.floorRoomsNeeded && r.roomsOnFloor > 0) Phase.floorCleared else Phase.exploring, said)
+    }
+
+    /** She Still Looks: the run ends with Medusa still searching for her father. */
+    private fun medusaStillLooking(r: Run) {
+        if (!Medusa.walksWithYou(r)) return
+        achievements.increment("medusaStillLooks")
+        achievements.check()
+        add("🐍 Medusa never found her father. She still looks for him.")
     }
 
     private fun finish(newPhase: Phase, spoken: String) {

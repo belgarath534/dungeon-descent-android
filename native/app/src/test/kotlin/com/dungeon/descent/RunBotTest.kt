@@ -108,6 +108,50 @@ class RunBotTest {
         }
     }
 
+    /** Brings Medusa down in The Hollow, then lowers or raises the shield. */
+    private fun medusaDown(name: String): RunModel {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create(name, "Paladin", "Human", "Thief", com.dungeon.descent.core.Medusa.hollow, Difficulty.WANDERER))
+        val m = RunModel(game, game.characters.indexOfFirst { it.name == name }, resume = false)
+        val r = m.run
+        r.floor = 4
+        r.devMedusa = true
+        var guard = 0
+        while (!m.medusaChoice && guard++ < 60) {
+            r.hp = r.maxHp
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        assertTrue("Medusa fell and the choice came up (${m.log.take(3)})", m.medusaChoice)
+        return m
+    }
+
+    @Test fun medusaSparedWalksWithYou() {
+        val m = medusaDown("Perseus")
+        m.act(PlayerAction.attack)
+        assertTrue("no attacking while the choice is open", m.medusaChoice)
+        m.medusaLower()
+        assertTrue(!m.medusaChoice && m.run.medusa.joined && m.run.enemy == null)
+        assertTrue(m.phase == Phase.exploring || m.phase == Phase.floorCleared)
+        assertTrue("medusa-spirit" in m.earnedSpirits)
+    }
+
+    @Test fun medusaTurnedToStoneIsAKill() {
+        val m = medusaDown("Andromeda")
+        val kills = m.run.kills
+        m.medusaRaise()
+        assertTrue(!m.medusaChoice && !m.run.medusa.joined && m.phase != Phase.fighting)
+        assertTrue(m.log.any { it.contains("turns to stone") })
+        assertTrue(m.run.kills >= kills)
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
@@ -136,7 +180,7 @@ class RunBotTest {
         // Attack (without killing it or dying) until it asks its riddle: 22% a turn.
         var turns = 0
         while (m.riddle == null && turns++ < 200 && m.phase == Phase.fighting) {
-            r.enemy?.let { it.hp = it.maxHp }
+            r.enemy?.hp = 100_000
             r.hp = r.maxHp
             m.act(PlayerAction.attack)
         }
@@ -175,11 +219,12 @@ class RunBotTest {
         }
         assertTrue("a fight", m.phase == Phase.fighting)
         // The Leviathan's fourth phase calls for the rhythm after the turn.
-        r.enemy?.let { it.hp = it.maxHp }
+        r.enemy?.hp = 100_000
         r.hp = r.maxHp
         r.fight.rhythmDue = true
-        m.act(PlayerAction.defend)
-        assertTrue("the rhythm began", m.rhythm != null)
+        // Attack, not defend: a Berserk run can't defend.
+        m.act(PlayerAction.attack)
+        assertTrue("the rhythm began: ${m.phase} ${r.enemy?.name} ${m.log.take(4)}", m.rhythm != null)
         val looper = ShadowLooper.shadowMainLooper()
         looper.idleFor(java.time.Duration.ofMillis(4000 + 3 * 800 + 500))
         assertTrue("your turn to tap: ${m.rhythm}", m.rhythm == RunModel.RhythmStage.tap)
@@ -202,7 +247,7 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
@@ -211,6 +256,7 @@ class RunBotTest {
                 m.rhythm != null -> ShadowLooper.idleMainLooper(12, TimeUnit.SECONDS)
                 m.riddle != null -> m.answerRiddle(if (rnd.nextBoolean()) m.riddle!!.correct else rnd.nextInt(3))
                 m.hunterChoice -> if (rnd.nextInt(3) == 0) m.hunterFight() else m.hunterRun()
+                m.medusaChoice -> if (rnd.nextBoolean()) m.medusaRaise() else m.medusaLower()
                 m.levelUp != null ->
                     if (r.levelPoints > 0 && rnd.nextBoolean()) m.spend(Progression.Stat.entries.random(rnd)) else m.continueAfterLevelUp()
                 Multiclass.choosing(r) -> m.takeClassLevel(Multiclass.classes(r).random(rnd))
