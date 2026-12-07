@@ -39,6 +39,9 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             spoken = "Wallet: ${game.gold} gold, ${game.diamonds} diamonds, ${game.rubies} rubies.",
         )
 
+        val daily = remember { com.dungeon.descent.core.DailyDescent.status(game.store) }
+        dailyBadge(daily).let { (label, said) -> ActionButton(label, { onPlace("daily") }, spoken = said) }
+
         val afk = game.afk.run?.takeIf { it.running }
         @Suppress("UNUSED_VARIABLE") val v = game.afk.version
         ActionButton(
@@ -94,6 +97,8 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             ActionButton("🌑 The Shadow Realm", { onPlace("shadowrealm") }, spoken = "The Shadow Realm: endless waves of shadow, a secret mode")
         ActionButton("🏰 The Siege", { onPlace("siege") }, spoken = "The Siege: defend your fortress through ten waves")
         ActionButton("⛏ The Mine", { onPlace("mine") }, spoken = "The Mine: dig for gold, diamonds and gun parts, and surface to keep them")
+        ActionButton("🕯️ Hide and Seek", { onPlace("hideseek") }, spoken = "Hide and Seek: find the way out before the Darkness Swallower finds you. Use headphones")
+        ActionButton("⌨️ Command Center", { onPlace("commandcenter") }, spoken = "Command Center: type or speak commands to control the game")
         ActionButton("👑 Boss Rush", { onPlace("bossrush") }, spoken = "Boss Rush: nine bosses back to back for Mystery Coins")
         ActionButton("🔥 Challenges", { onPlace("challenges") }, spoken = "Challenges: the Gauntlet, the Daily Dungeon and the Weekly Ladder")
         ActionButton("📋 Bounty Board", { onPlace("bounty") }, spoken = "Bounty Board: daily bounties for gold and trophies")

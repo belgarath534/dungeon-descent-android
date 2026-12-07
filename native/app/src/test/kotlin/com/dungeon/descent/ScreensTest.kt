@@ -173,7 +173,7 @@ class ScreensTest {
         rule.onAllNodesWithText("Delete").onLast().performClick()
 
         for ((button, heading) in listOf("Bestiary" to "📖 The Bestiary", "Graveyard" to "⚰️ The Graveyard",
-            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "Arcane Shop:" to "✨ Arcane Shop", "Spell Book:" to "📖 Spell Book", "Void Mode:" to "🌑 Void Mode", "The Spire:" to "🗼 The Spire", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
+            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "Arcane Shop:" to "✨ Arcane Shop", "Spell Book:" to "📖 Spell Book", "Void Mode:" to "🌑 Void Mode", "The Spire:" to "🗼 The Spire", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits", "Hide and Seek:" to "🕯️ Hide and Seek", "Command Center:" to "⌨️ Command Center")) {
             rule.onNodeWithContentDescription(button, substring = true).performScrollTo().performClick()
             rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(heading)).onFirst().assertExists()
             assertEveryButtonIsLabelled(heading)
@@ -359,6 +359,33 @@ class ScreensTest {
             rule.onAllNodesWithContentDescription("The Mine:", substring = true).fetchSemanticsNodes().isEmpty())
             rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
         rule.onNodeWithContentDescription("The Mine:", substring = true).assertExists()
+    }
+
+    @Test fun hideAndSeekAndTheCommandCenter() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val gold = game.wallet.gold
+        // The Daily Descent badge, and claiming it.
+        rule.onNodeWithContentDescription("Daily Descent. Day 1 reward ready. Open to claim.").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Daily Descent")
+        rule.onNodeWithContentDescription("Claim your daily reward").performScrollTo().performClick()
+        assertTrue("the gold came", game.wallet.gold > gold)
+        rule.onNodeWithText("Today's reward is claimed", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Daily Descent. Day 1 streak. Already claimed today. Come back tomorrow.").performScrollTo().assertExists()
+
+        rule.onNodeWithContentDescription("Hide and Seek:", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Begin Hide and Seek alone").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Hide and Seek")
+        rule.onNodeWithContentDescription("Hide and try to lose the thing following you").performScrollTo().performClick()
+        rule.onAllNodesWithText("rooms away", substring = true).onFirst().assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Command Center:", substring = true).performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("gold")
+        rule.onNodeWithContentDescription("Run the command").performScrollTo().performClick()
+        rule.onAllNodesWithText("${game.wallet.gold}", substring = true).onFirst().assertExists()
+        rule.onNodeWithContentDescription("Go to Spire").performScrollTo().performClick()
+        rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText("🗼 The Spire")).onFirst().assertExists()
     }
 
     @Test fun theSiegeBegins() {

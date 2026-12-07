@@ -120,6 +120,30 @@ class MainActivity : ComponentActivity() {
                                 "events" -> com.dungeon.descent.ui.EventsScreen(back)
                                 "siege" -> com.dungeon.descent.ui.SiegeScreen(game, back)
                                 "mine" -> com.dungeon.descent.ui.MineScreen(game, back)
+                                "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
+                                "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->
+                                    val endless = { screen = Screen.Endless; if (game.afk.isRunning) game.afk.resume() }
+                                    when (a) {
+                                        is com.dungeon.descent.core.CommandCenter.Action.Go -> when (a.place) {
+                                            "settings" -> screen = Screen.Settings
+                                            "menu" -> screen = Screen.Menu
+                                            "hall of records" -> screen = Screen.Place("records")
+                                            else -> screen = Screen.Place(a.place)
+                                        }
+                                        com.dungeon.descent.core.CommandCenter.Action.AFK -> endless()
+                                        is com.dungeon.descent.core.CommandCenter.Action.Create -> { game.refresh(); endless() }
+                                        is com.dungeon.descent.core.CommandCenter.Action.ScheduleAFK ->
+                                            com.dungeon.descent.ui.CommandSchedule.schedule(a.at) {
+                                                endless()
+                                                Speech.announce("Scheduled AFK run starting now. Good morning, Descender.", 0.6)
+                                            }
+                                        com.dungeon.descent.core.CommandCenter.Action.CancelSchedule -> com.dungeon.descent.ui.CommandSchedule.cancel()
+                                        com.dungeon.descent.core.CommandCenter.Action.Daily -> screen = Screen.Place("daily")
+                                        is com.dungeon.descent.core.CommandCenter.Action.Play, com.dungeon.descent.core.CommandCenter.Action.StopMusic ->
+                                            Speech.announce("Music isn't on Android yet. It's coming in a later update.", 1.0)
+                                    }
+                                }
+                                "hideseek" -> com.dungeon.descent.ui.HideSeekScreen(back)
                                 "arcane" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = false)
                                 "spellbook" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = true)
                                 "sanctum" -> com.dungeon.descent.ui.SanctumScreen(game, back)
