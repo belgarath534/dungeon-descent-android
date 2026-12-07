@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon's gold diamond and dot (from the iPhone icon), inside the
+     adaptive icon's safe zone so no launcher mask cuts it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFB48C3C" android:fillType="evenOdd"
+        android:strokeColor="#FFDDB551" android:strokeWidth="0.5"
+        android:pathData="M54,29.00 L79.00,54 L54,79.00 L29.00,54 Z M54,39.66 L68.34,54 L54,68.34 L39.66,54 Z" />
+    <path android:fillColor="#FFB48C3C"
+        android:pathData="M50.33,54 a3.67,3.67 0 1,0 7.35,0 a3.67,3.67 0 1,0 -7.35,0" />
+</vector>
