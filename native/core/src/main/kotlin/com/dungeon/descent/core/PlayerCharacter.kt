@@ -353,3 +353,37 @@ object CharacterCode {
         return Result.success(ch)
     }
 }
+
+
+/**
+ * "New dungeon unlocked!" (DUNGEON_UNLOCK_INFO, checkDungeonUnlockPopups):
+ * each dungeon announces itself once, the first time Your Champions opens
+ * after it unlocks. Seen ones are kept in "dd_dungeon_popup_seen".
+ */
+object DungeonUnlockNews {
+    data class Info(val dungeon: String, val icon: String, val desc: String, val details: String)
+
+    internal val info: Map<String, Triple<String, String, String>> = mapOf(
+        "The Ashbound Wastes" to Triple("🔥", "A scorched wasteland of eternal flame. Fire creatures and ash storms await.", "Floors 1-10 · New enemies · Unique boss · Ashbound weather system"),
+        "Frosthold Abyss" to Triple("❄️", "A frozen abyss where the cold never ends. Ice beasts patrol the dark.", "Floors 1-10 · New enemies · Unique boss · Frosthold weather system"),
+        "The Sunken Archives" to Triple("📚", "A drowned library beneath the waves. Ancient knowledge — and ancient dangers.", "Floors 1-10 · New enemies · Unique boss · Sunken weather system"),
+        "The Hollow" to Triple("🕯️", "A haunted manor where grief has taken form. Something watches from inside the walls.", "Floors 1-10 · Unique weather system · The Hollow Matron awaits"),
+        "The Whispering Forest" to Triple("🌲", "An ancient forest that speaks. The trees remember everything — and they do not forgive.", "Floors 1-10 · New enemies · The Chimera boss · Forest ambient"),
+        "The Infernal Descent" to Triple("🔥", "The deepest fire. A dungeon of pure void and flame only the strongest reach.", "Floors 1-10 · Unlocked with 100 trophies · Infernal enemies · Unique boss"),
+        "The Abyssal Deep" to Triple("🌊", "The bottom of the ocean where no light reaches. Ancient creatures have waited for you.", "Floors 1-10 · Unlocked after The Infernal · Ocean enemies · The Leviathan awaits"),
+        // The web version had no entry for the newest dungeon; its dungeon card's text.
+        "The Shadow World" to Triple("🌑", "It has existed for 3000 years beneath a cursed forest. It does not obey your rules. The Shapeshifter waits at the end — wearing your face, using your skills, knowing your every move.", "Floors 1-10 · Unlocked after The Abyssal Deep · Shadow Corruption · The Shapeshifter awaits"),
+        "The Sky Ruins" to Triple("☁️", "A kingdom torn out of the earth by a flower that could not die. The garden is still growing.", "Floors 1-10 · Unlocked after The Shadow World · Poison, killer plants and wind · Queen Verdana awaits"),
+    )
+
+    private val strings = kotlinx.serialization.builtins.ListSerializer(String.serializer())
+
+    /** The next dungeon to announce, marked as seen; null when there's none. */
+    fun next(unlocked: List<String>, store: GameStore): Info? {
+        val seen = store.getItem("dd_dungeon_popup_seen")?.let { runCatching { GameJson.decodeFromString(strings, it) }.getOrNull() } ?: emptyList()
+        val name = unlocked.firstOrNull { it !in seen && info[it] != null } ?: return null
+        val i = info.getValue(name)
+        store.setItem("dd_dungeon_popup_seen", GameJson.encodeToString(strings, seen + name))
+        return Info(name, i.first, i.second, i.third)
+    }
+}
