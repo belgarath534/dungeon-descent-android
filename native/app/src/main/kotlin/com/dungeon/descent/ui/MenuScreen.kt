@@ -76,6 +76,18 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             primary = chars.isEmpty(),
         )
         Heading("More")
+        // The event banner, December's Advent Calendar and the event's shop.
+        val banner = com.dungeon.descent.core.Events.bannerLines()
+        if (banner.isNotEmpty()) InfoText(banner.joinToString("\n"), color = Gold)
+        if (com.dungeon.descent.core.Advent.isOn(game.store)) {
+            val ready = com.dungeon.descent.core.Advent.ready(game.store)
+            ActionButton("🎄 Advent Calendar" + if (ready > 0) " ($ready)" else "", { onPlace("advent") },
+                spoken = "Advent Calendar. " + if (ready > 0) "$ready door${if (ready == 1) "" else "s"} ready to open." else "No doors ready right now.")
+        }
+        com.dungeon.descent.core.Events.current()?.currency?.let { cur ->
+            ActionButton(cur.shop, { onPlace("seasonalshop") }, spoken = "Open seasonal shop, ${cur.shop}")
+        }
+        ActionButton("🎃 Events", { onPlace("events") }, spoken = "Seasonal events, see active and upcoming events")
         ActionButton("🧙 Character", { onPlace("character") }, spoken = "Character: reset level points, change difficulty, add a second class")
         ActionButton("📜 Quests & Achievements", { onPlace("quests") }, spoken = "Quests and achievements, and the Daily Challenge")
         ActionButton("🏛 Hall of Records", { onPlace("records") }, spoken = "Hall of Records: lifetime stats, milestone awards and legends")

@@ -237,6 +237,30 @@ class ScreensTest {
         assertTrue("the second class is $c", com.dungeon.descent.core.CharacterTuning.secondClass(GameModel.get(RuntimeEnvironment.getApplication()).characters.first()) == c)
     }
 
+    @Test fun eventsAndTheAdventCalendar() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        game.store.setItem("dd_dev_mode", "1")
+        rule.onNodeWithContentDescription("Seasonal events", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("🎃 Seasonal Events")).assertExists()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText(com.dungeon.descent.core.Events.list.first().title)).assertExists()
+        assertEveryButtonIsLabelled("Events")
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        val gold = game.gold
+        rule.onNodeWithContentDescription("Advent Calendar", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Advent")
+        rule.onNodeWithContentDescription("Door 1, ready to open").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Door 1, opened: 500 gold").performScrollTo().assertExists()
+        assertTrue("door 1 pays 500 gold", game.gold == gold + 500)
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        com.dungeon.descent.core.Events.current()?.currency?.let { cur ->
+            rule.onNodeWithContentDescription("Open seasonal shop", substring = true).performScrollTo().performClick()
+            rule.onNode(isHeading() and androidx.compose.ui.test.hasText(cur.shop)).assertExists()
+            assertEveryButtonIsLabelled("Seasonal shop")
+        }
+    }
+
     @Test fun forgingASpiritInTheBestiary() {
         val game = GameModel.get(RuntimeEnvironment.getApplication())
         game.store.setItem("dd_soul_fragments", "25")
