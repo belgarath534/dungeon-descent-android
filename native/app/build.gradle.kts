@@ -38,7 +38,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     // The screen tests run on the JVM with Robolectric (no emulator needed).
     testOptions {
         unitTests.isIncludeAndroidResources = true

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -139,6 +140,26 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Flee the dungeon and return to character select").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Flee the dungeon and return to the character list").performScrollTo().performClick()
         rule.onNodeWithText("Pages").assertExists()
+    }
+
+    @Test fun settingsTurnOn3DMode() {
+        rule.onNodeWithContentDescription("Settings", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("🧪 Beta Features")).assertExists()
+        assertEveryButtonIsLabelled("Settings")
+        rule.onNodeWithContentDescription("🧊 3D Mode", substring = true).performScrollTo().performClick()
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        assertTrue("3D Mode is on", com.dungeon.descent.core.ThreeDMode.isOn(game.store))
+        rule.onNodeWithContentDescription("Sound Effects", substring = true).performScrollTo().performClick()
+        assertTrue("sound effects off", !game.settings.sfxOn && !Sfx.on)
+        rule.onAllNodesWithContentDescription("Close settings").onFirst().performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Echo")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Play Echo", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Echo-location", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Audio map", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Dungeon in 3D Mode")
     }
 
     @Test fun endlessDescentStartsFromTheMenu() {

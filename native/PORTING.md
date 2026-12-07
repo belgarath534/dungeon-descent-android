@@ -112,6 +112,13 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    The level 5 subclass choice (it was missing), the Gambler's Spirit, and the
    Shadow World's Security Room (the growl on the Darkness Swallower's side,
    and the countdown). The Music Player item waits for the music.
-   Next: 3D Mode, settings, and
-   the main menu's other places (Graveyard, Bestiary, shops).
+   Stats, the Skill Book (tabs and reordering), Spirits, the flee check, the
+   run's opening cards, the boss preview card, the True Ending, the Music
+   Box's explanation, and choosing any unlocked dungeon after a win.
+   3D Mode: rooms with walls and doors, Echo-Location and the Audio Map.
+   Android has no HRTF for this, so sounds are panned in stereo, quieter
+   further away, and pitched up ahead and down behind.
+   Settings: sound effects (on, volume), the accessibility switches, class
+   traits, run modifiers and 3D Mode.
+   Next: the main menu's other places (Graveyard, Bestiary, shops).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

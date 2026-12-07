@@ -201,4 +201,7 @@ class Settings(private val prefs: SharedPreferences) {
     /** Combat read as "Hit 12. Took 5. HP 40 of 90. Skeleton 22." instead of sentences. */
     val briefCombat get() = flag("brief_combat", false)
     val haptics get() = flag("haptics")
+    val sfxOn get() = flag("sfx_on")
+    val sfxVolume get() = prefs.getFloat("sfx_volume", 0.8f)
+    fun setVolume(v: Float) = prefs.edit().putFloat("sfx_volume", v.coerceIn(0f, 1f)).apply()
 }

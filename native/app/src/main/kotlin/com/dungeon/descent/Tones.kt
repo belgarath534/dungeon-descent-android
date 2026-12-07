@@ -22,7 +22,7 @@ object Tones {
     fun echoNote(n: Int) {
         if (n !in pitches.indices) return
         val f = pitches[n]
-        play(stereo(0.5, pans[n]) { t, i ->
+        play(force = true, pcm = stereo(0.5, pans[n]) { t, i ->
             val env = min(1.0, i / 400.0) * exp(-3.5 * t)
             // A soft octave on top, so it rings like stone rather than beeps.
             env * (0.5 * sin(2 * PI * f * t) + 0.1 * sin(4 * PI * f * t))
@@ -130,7 +130,11 @@ object Tones {
         return out
     }
 
-    private fun play(pcm: ShortArray) {
+    /** [force]: plays even with sound effects off, at least at 60% (the Echo Chamber can't be played without its notes). */
+    private fun play(pcm: ShortArray, force: Boolean = false) {
+        if (!Sfx.on && !force) return
+        val level = if (force) maxOf(0.6f, Sfx.level) else Sfx.level
+        if (level < 0.999f) for (i in pcm.indices) pcm[i] = (pcm[i] * level).toInt().toShort()
         try {
             val track = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder()

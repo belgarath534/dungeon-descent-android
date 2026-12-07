@@ -33,6 +33,7 @@ sealed class Screen {
     data object Create : Screen()
     data class Dungeon(val index: Int, val resume: Boolean) : Screen()
     data object Endless : Screen()
+    data object Settings : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
         openEndless.value = intent?.getBooleanExtra(OPEN_ENDLESS, false) == true
         Speech.attach(window.decorView)
         Sfx.attach(this)
+        Sfx.apply(game.settings)
         ConductorAudio.attach(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
                             MenuScreen(game,
                                 onPlay = { i, resume -> screen = Screen.Dungeon(i, resume) },
                                 onCreate = { go(Screen.Create, "Forge your legend. Character creation.") },
+                                onSettings = { go(Screen.Settings, "Settings.") },
                                 onEndless = {
                                     screen = Screen.Endless
                                     if (game.afk.isRunning) game.afk.resume()
@@ -96,6 +99,10 @@ class MainActivity : ComponentActivity() {
                         Screen.Create -> {
                             BackHandler { go(Screen.Menu, "Character list.") }
                             CreateScreen(game) { screen = Screen.Menu }
+                        }
+                        Screen.Settings -> {
+                            BackHandler { go(Screen.Menu, "Character list.") }
+                            com.dungeon.descent.ui.SettingsScreen(game) { go(Screen.Menu, "Character list.") }
                         }
                         Screen.Endless -> {
                             val back = { if (game.afk.phase != AFKModel.Phase.running) game.afk.phase = AFKModel.Phase.setup; go(Screen.Menu, "Character list.") }

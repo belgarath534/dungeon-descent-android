@@ -16,8 +16,7 @@ import java.time.LocalTime
  * One dungeon run in progress (RunModel.swift). Saved after every action so it
  * survives the app being closed.
  *
- * Not here yet: 3D Mode.
- * The rules for all of them are in :core already.
+ * The rules are in :core; this is the run's state, timing, sound and speech.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
 

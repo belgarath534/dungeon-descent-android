@@ -24,8 +24,17 @@ object Sfx {
 
     fun attach(c: Context) { app = c.applicationContext }
 
+    /** Settings, Audio: sound effects on or off, and how loud. */
+    @Volatile var on = true
+    @Volatile var level = 0.8f
+
+    fun apply(s: Settings) {
+        on = s.sfxOn
+        level = s.sfxVolume
+    }
+
     private fun sides(volume: Float, pan: Float): Pair<Float, Float> {
-        val v = volume.coerceIn(0f, 1f)
+        val v = (volume * level).coerceIn(0f, 1f)
         return v * minOf(1f, 1f - pan) to v * minOf(1f, 1f + pan)
     }
 
@@ -42,6 +51,7 @@ object Sfx {
 
     /** [pan] from -1 (left) to 1 (right); [rate] raises or lowers the pitch (0.5 to 2). */
     fun play(res: Int, volume: Float = 1f, pan: Float = 0f, rate: Float = 1f, delaySeconds: Double = 0.0) {
+        if (!on) return
         if (delaySeconds > 0) { main.postDelayed({ play(res, volume, pan, rate) }, (delaySeconds * 1000).toLong()); return }
         val p = open(res, volume, pan, rate.coerceIn(0.5f, 2f)) ?: return
         p.setOnCompletionListener { it.release() }
@@ -53,6 +63,7 @@ object Sfx {
 
     fun startLoop(res: Int, volume: Float, pan: Float) {
         stopLoop()
+        if (!on) return
         loop = open(res, volume, pan, 1f)?.apply {
             isLooping = true
             try { start() } catch (_: Exception) {}

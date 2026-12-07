@@ -60,6 +60,12 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
         HomeScreen(model)
         return
     }
+    var settings by remember { mutableStateOf(false) }
+    if (settings) {
+        BackHandler { settings = false; Speech.announce("Settings closed.") }
+        SettingsScreen(model.game) { settings = false; Speech.announce("Settings closed.") }
+        return
+    }
     if (model.trueEnding) {
         TrueEndingScreen(model, onLeave)
         return
@@ -178,7 +184,7 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                 Phase.exploring -> when {
                     r.conductor != null -> ConductorPanel(model)
                     r.stalker != null -> StalkerPanel(model)
-                    else -> Exploring(model, onSpells = { spells = it }, onPage = { page = it })
+                    else -> Exploring(model, onSpells = { spells = it }, onPage = { page = it }, onSettings = { settings = true })
                 }
                 Phase.event -> if (r.echo != null) EchoPanel(model) else EventPanel(model)
                 Phase.fighting -> Fight(model, onSpells = { spells = SpellPage.cast })
@@ -221,7 +227,7 @@ private fun Status(r: Run) {
 }
 
 @Composable
-private fun Exploring(model: RunModel, onSpells: (SpellPage) -> Unit, onPage: (RunPage) -> Unit) {
+private fun Exploring(model: RunModel, onSpells: (SpellPage) -> Unit, onPage: (RunPage) -> Unit, onSettings: () -> Unit) {
     val r = model.run
     Heading("Directions")
     Row(Modifier.fillMaxWidth()) {
@@ -256,6 +262,7 @@ private fun Exploring(model: RunModel, onSpells: (SpellPage) -> Unit, onPage: (R
         Speech.announce("Spell Book. ${r.learnedSpells.size} spells learned.", 0.6)
     }, spoken = "Open Spell Book, view your learned spells")
     ActionButton("💾 Save", model::manualSave, spoken = "Save progress")
+    ActionButton("⚙ Settings", onSettings, spoken = "Settings")
     ActionButton(if (r.hunter != null) "🏹 Hunter Mode: on" else "🏹 Hunter Mode: off", model::toggleHunter,
         spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
     ActionButton("🚪 Flee Dungeon", {
