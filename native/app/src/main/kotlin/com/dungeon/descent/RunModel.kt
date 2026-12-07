@@ -16,8 +16,8 @@ import java.time.LocalTime
  * One dungeon run in progress (RunModel.swift). Saved after every action so it
  * survives the app being closed.
  *
- * Not here yet (each needs its own screen first): 3D Mode, the Blacksmith
- * and Home in a run, and guns.
+ * Not here yet (each needs its own screen first): 3D Mode, and the
+ * Blacksmith and Home in a run.
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
@@ -674,6 +674,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     private fun enemyDefeated(e: Enemy, spoken: String, result: TurnResult? = null) {
+        GunBelt.killed()
         if (Hunter.isHunter(e)) { hunterSlain(spoken); return }
         result?.rubiesGained?.let { if (it > 0) game.wallet.addRubies(it) }
         DamageTypes.remember(run, game.store)
@@ -2069,6 +2070,31 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val h = run.conductor ?: return
         Speech.announce(if (h.silent) "Silence. Don't move. Step ${h.step} of ${h.length}."
             else "The music is playing. Step ${h.step} of ${h.length}. ${h.left} to the door.")
+    }
+
+    // MARK: Guns
+
+    /** The equipped gun, in a fight. */
+    val gun: Gun? get() = if (phase == Phase.fighting) Guns.equipped(game.store) else null
+
+    /** The gun button: charge it, fire it (your turn's attack; the enemy answers), or wait for the reload. */
+    fun pullTrigger() {
+        val g = gun ?: return
+        if (riddle != null || rhythm != null || medusaChoice) return
+        if (run.enemy?.let { TimeDescender.isClock(it) } == true) {
+            Speech.announce("Only Attack, Heavy Strike and Defend work against The Clock.")
+            return
+        }
+        when (val step = GunBelt.pull(g)) {
+            GunState.Step.Charged -> Speech.announce("${g.name} charged. Ready to fire — ${g.shots} shot${if (g.shots == 1) "" else "s"} available.")
+            is GunState.Step.Reloading -> Speech.announce("Gun reloading. ${step.seconds} seconds remaining.")
+            GunState.Step.Fire -> {
+                val result = Guns.shoot(run, g, dice, Combat.Options(settings.classTraits))
+                achievements.trackGlobal("totalDmgDealt", result.playerDamage.toDouble())
+                spellDone(result)
+            }
+        }
+        bump()
     }
 
     // MARK: Spells

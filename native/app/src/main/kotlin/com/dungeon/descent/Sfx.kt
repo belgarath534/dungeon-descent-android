@@ -2,75 +2,71 @@ package com.dungeon.descent
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.SoundPool
+import android.media.MediaPlayer
+import android.media.PlaybackParams
+import android.os.Handler
+import android.os.Looper
 
 /**
  * The game's own sound effects (the same files as iOS and the web version),
- * played with a left-right pan. Loaded once, on first use.
+ * with a left-right pan and a pitch.
+ *
+ * MediaPlayer, not SoundPool: SoundPool only holds about six seconds of
+ * decoded sound per file, and the growl, heartbeat and jump scares are
+ * longer, so they would have been silent on a phone.
  */
 object Sfx {
-    private var pool: SoundPool? = null
-    private val ids = mutableMapOf<Int, Int>()
-    private val loaded = mutableSetOf<Int>()
     private var app: Context? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val attrs = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_GAME)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 
-    fun attach(c: Context) {
-        if (pool != null) return
-        app = c.applicationContext
-        pool = SoundPool.Builder()
-            .setMaxStreams(6)
-            .setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-            .build().also { p -> p.setOnLoadCompleteListener { _, id, status ->
-                if (status != 0) return@setOnLoadCompleteListener
-                loaded += id
-                // A loop asked for before its sound was ready.
-                if (loopStream == 0 && loopRes != 0 && ids[loopRes] == id) loopStream = p.play(id, loopSides.first, loopSides.second, 2, -1, 1f)
-            } }
-        for (res in listOf(R.raw.hunter_heartbeat, R.raw.hunter_jumpscare, R.raw.monster_growl, R.raw.monster_footstep, R.raw.jump_scare, R.raw.ambient_whisper)) {
-            ids[res] = pool!!.load(app, res, 1)
-        }
-    }
-
-    /** [pan] from -1 (left) to 1 (right). */
-    fun play(res: Int, volume: Float = 1f, pan: Float = 0f) {
-        val p = pool ?: return
-        val id = ids[res] ?: return
-        if (id !in loaded) return
-        val (left, right) = sides(volume, pan)
-        p.play(id, left, right, 1, 0, 1f)
-    }
+    fun attach(c: Context) { app = c.applicationContext }
 
     private fun sides(volume: Float, pan: Float): Pair<Float, Float> {
         val v = volume.coerceIn(0f, 1f)
         return v * minOf(1f, 1f - pan) to v * minOf(1f, 1f + pan)
     }
 
-    /** One sound on repeat (the stalker's growl). Wanted even if it hasn't loaded yet: it starts when it does. */
-    private var loopStream = 0
-    private var loopRes = 0
-    private var loopSides = 0f to 0f
+    private fun open(res: Int, volume: Float, pan: Float, rate: Float): MediaPlayer? = try {
+        app?.let { c -> MediaPlayer.create(c, res, attrs, 0) }?.apply {
+            val (l, r) = sides(volume, pan)
+            setVolume(l, r)
+            if (rate != 1f) playbackParams = PlaybackParams().setSpeed(rate).setPitch(rate)
+        }
+    } catch (_: Exception) {
+        // No sound is better than a crash: everything is spoken anyway.
+        null
+    }
+
+    /** [pan] from -1 (left) to 1 (right); [rate] raises or lowers the pitch (0.5 to 2). */
+    fun play(res: Int, volume: Float = 1f, pan: Float = 0f, rate: Float = 1f, delaySeconds: Double = 0.0) {
+        if (delaySeconds > 0) { main.postDelayed({ play(res, volume, pan, rate) }, (delaySeconds * 1000).toLong()); return }
+        val p = open(res, volume, pan, rate.coerceIn(0.5f, 2f)) ?: return
+        p.setOnCompletionListener { it.release() }
+        try { p.start() } catch (_: Exception) { p.release() }
+    }
+
+    /** One sound on repeat (the stalker's growl). */
+    private var loop: MediaPlayer? = null
 
     fun startLoop(res: Int, volume: Float, pan: Float) {
         stopLoop()
-        loopRes = res
-        loopSides = sides(volume, pan)
-        val p = pool ?: return
-        val id = ids[res] ?: return
-        if (id in loaded) loopStream = p.play(id, loopSides.first, loopSides.second, 2, -1, 1f)
+        loop = open(res, volume, pan, 1f)?.apply {
+            isLooping = true
+            try { start() } catch (_: Exception) {}
+        }
     }
 
     /** Moves the loop: louder as it comes, and to the side it is on. */
     fun moveLoop(volume: Float, pan: Float) {
-        loopSides = sides(volume, pan)
-        if (loopStream != 0) pool?.setVolume(loopStream, loopSides.first, loopSides.second)
-        else if (loopRes != 0) startLoop(loopRes, volume, pan)
+        val (l, r) = sides(volume, pan)
+        try { loop?.setVolume(l, r) } catch (_: Exception) {}
     }
 
     fun stopLoop() {
-        if (loopStream != 0) pool?.stop(loopStream)
-        loopStream = 0
-        loopRes = 0
+        try { loop?.release() } catch (_: Exception) {}
+        loop = null
     }
 }

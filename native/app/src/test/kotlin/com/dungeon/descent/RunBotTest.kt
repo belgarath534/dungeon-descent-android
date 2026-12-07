@@ -300,6 +300,39 @@ class RunBotTest {
         assertTrue("and now it cools down", r.spellCooldown > 0 || m.phase != Phase.fighting)
     }
 
+    @Test fun chargingAndFiringAGun() {
+        val m = shadowRun("Annie")
+        val r = m.run
+        val Guns = com.dungeon.descent.core.Guns
+        val g = Guns.gun("revolver")!!
+        m.game.wallet.addDiamonds(g.diamondCost)
+        Guns.buy(g.id, m.game.wallet, m.game.store)
+        Guns.equip(g.id, m.game.store)
+        GunBelt.killed()
+        var walk = 0
+        while (m.phase != Phase.fighting && walk++ < 80) {
+            r.conductor = null; r.stalker = null
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        assertTrue(m.gun?.id == "revolver")
+        r.enemy?.hp = 100_000
+        r.hp = r.maxHp
+        m.pullTrigger()
+        assertTrue("charged", GunBelt.state.charged && GunBelt.state.shotsLeft == g.shots)
+        val before = r.enemy!!.hp
+        repeat(g.shots) { r.hp = r.maxHp; m.pullTrigger() }
+        assertTrue("the shots hit", (r.enemy?.hp ?: 0) < before || m.phase != Phase.fighting)
+        assertTrue("now it reloads", GunBelt.reloadLeft > 0)
+        GunBelt.killed()
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
@@ -389,6 +422,14 @@ class RunBotTest {
 
     /** Returns a problem, or null when the run ended or ran out of steps cleanly. */
     private fun play(game: GameModel, index: Int, rnd: Random, label: String): String? {
+        // Half the runs carry a gun.
+        val Guns = com.dungeon.descent.core.Guns
+        if (rnd.nextBoolean()) {
+            val g = Guns.all.random(rnd)
+            game.wallet.addDiamonds(g.diamondCost)
+            Guns.buy(g.id, game.wallet, game.store)
+            Guns.equip(g.id, game.store)
+        } else Guns.equip(null, game.store)
         val m = RunModel(game, index, resume = false)
         var last = ""
         var same = 0
@@ -440,6 +481,7 @@ class RunBotTest {
                             r.foes.isNotEmpty() && rnd.nextInt(8) == 0 -> m.target(rnd.nextInt(r.foes.size))
                             skills.isNotEmpty() && rnd.nextInt(3) == 0 -> m.useSkill(skills.random(rnd).effect)
                             m.canCast && r.spellCooldown == 0 && rnd.nextInt(3) == 0 -> m.castSpell(r.learnedSpells.random(rnd))
+                            m.gun != null && rnd.nextInt(3) == 0 -> m.pullTrigger()
                             rnd.nextInt(6) == 0 && r.inventory.any { it.type == "spell-scroll" } ->
                                 m.useItem(r.inventory.indexOfFirst { it.type == "spell-scroll" })
                             r.hp < r.maxHp / 3 && r.inventory.any { it.type == "potion" } ->

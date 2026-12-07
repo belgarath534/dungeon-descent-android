@@ -97,7 +97,11 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Spells: casting from the Spell Book in a fight (with type tabs and the
    cooldown), reading scrolls from the bag (or learning them outside a fight),
    the Arcane Shop and Spell Book while exploring, and rearranging the book.
-   Next: the special modes (3D, guns,
-   Home, the Blacksmith), settings, and
+   Guns in a fight: the equipped gun's button charges, fires (each gun's own
+   shot sound at its pitch) and reloads. Crafting and buying guns come with
+   Home and the Blacksmith.
+   Sound effects play through MediaPlayer: SoundPool only holds about six
+   seconds of sound per file, too short for the growl and the jump scares.
+   Next: the special modes (3D, Home, the Blacksmith), settings, and
    the main menu's other places (Graveyard, Bestiary, shops).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

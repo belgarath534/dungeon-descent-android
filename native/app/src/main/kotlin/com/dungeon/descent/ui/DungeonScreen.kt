@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.dungeon.descent.GunBelt
 import com.dungeon.descent.RunModel
 import com.dungeon.descent.RunModel.Phase
 import com.dungeon.descent.core.ConductorHall
@@ -357,6 +358,10 @@ private fun Fight(model: RunModel, onSpells: () -> Unit) {
     ActionButton("💥 Heavy strike", { model.act(PlayerAction.heavy) }, spoken = "Heavy strike, powerful but can miss")
     ActionButton("🛡 Defend", { model.act(PlayerAction.defend) }, spoken = "Defend, reduces incoming damage")
     ActionButton("🏃 Flee", { model.act(PlayerAction.flee) }, spoken = "Attempt to flee combat")
+    model.gun?.let { g ->
+        val (text, spoken) = GunBelt.label(g)
+        ActionButton(text, model::pullTrigger, spoken = spoken)
+    }
     if (model.canCast) {
         val cd = r.spellCooldown
         ActionButton(if (cd > 0) "✨ Spells ($cd)" else "✨ Spells", {
