@@ -1,0 +1,72 @@
+package com.dungeon.descent
+
+/** The Realtime Database in memory: every write tells every watcher, in order, right away. */
+class MemoryTree : LiveTree {
+    private val root = mutableMapOf<String, Any?>()
+    private class Watch(val path: String, val onValue: (Any?) -> Unit) { var on = true }
+    private val watches = mutableListOf<Watch>()
+    private var telling = false
+    private var again = false
+    var reachable = true
+
+    private fun parts(path: String) = path.split("/").filter { it.isNotEmpty() }
+
+    /** Maps and lists copied all the way down, as the database would. */
+    private fun copy(v: Any?): Any? = when (v) {
+        is Map<*, *> -> v.entries.filter { it.value != null }.associate { it.key.toString() to copy(it.value) }.toMutableMap().takeIf { it.isNotEmpty() }
+        is List<*> -> v.map { copy(it) }.takeIf { it.isNotEmpty() }
+        is Int -> v.toLong()
+        else -> v
+    }
+
+    fun get(path: String): Any? {
+        var node: Any? = root
+        for (p in parts(path)) node = (node as? Map<*, *>)?.get(p) ?: (node as? List<*>)?.getOrNull(p.toIntOrNull() ?: -1) ?: return null
+        return copy(node)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun put(path: String, value: Any?) {
+        val ps = parts(path)
+        var node = root
+        for (p in ps.dropLast(1)) {
+            val next = node[p] as? MutableMap<String, Any?> ?: mutableMapOf<String, Any?>().also { node[p] = it }
+            node = next
+        }
+        val v = copy(value)
+        if (v == null) node.remove(ps.last()) else node[ps.last()] = v
+        prune(root)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun prune(m: MutableMap<String, Any?>) {
+        for (k in m.keys.toList()) (m[k] as? MutableMap<String, Any?>)?.let { prune(it); if (it.isEmpty()) m.remove(k) }
+    }
+
+    private fun tell() {
+        if (telling) { again = true; return }
+        telling = true
+        do {
+            again = false
+            for (w in watches.toList()) if (w.on) w.onValue(get(w.path))
+        } while (again)
+        telling = false
+    }
+
+    override fun read(path: String, done: (Boolean, Any?) -> Unit) = if (reachable) done(true, get(path)) else done(false, null)
+    override fun set(path: String, value: Any?, done: (Boolean) -> Unit) {
+        if (!reachable) return done(false)
+        put(path, value); done(true); tell()
+    }
+    override fun update(path: String, values: Map<String, Any?>) {
+        if (!reachable) return
+        for ((k, v) in values) put("$path/$k", v)
+        tell()
+    }
+    override fun observe(path: String, onValue: (Any?) -> Unit): () -> Unit {
+        val w = Watch(path, onValue)
+        watches += w
+        onValue(get(path))
+        return { w.on = false; watches.remove(w) }
+    }
+}

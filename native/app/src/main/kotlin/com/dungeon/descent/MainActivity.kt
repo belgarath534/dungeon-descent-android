@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
             VoidReaperLive.start(game, FirebaseRecord(game, "void_reaper"))
             Cloud.start(game)
             Account.start(game)
+            Presence.start(game)
         }
         Sfx.apply(game.settings)
         ConductorAudio.attach(this)
@@ -146,6 +147,7 @@ class MainActivity : ComponentActivity() {
                                 "voidreaper" -> com.dungeon.descent.ui.VoidReaperScreen(game, back)
                                 "raid" -> com.dungeon.descent.ui.RaidScreen(game, back)
                                 "obituary" -> com.dungeon.descent.ui.ObituaryScreen(game, back)
+                                "pvp" -> com.dungeon.descent.ui.PvPScreen(game, back)
                                 "account" -> com.dungeon.descent.ui.AccountScreen(game, back)
                                 "worldboss" -> com.dungeon.descent.ui.WorldBossScreen(game, back)
                                 "tournament" -> com.dungeon.descent.ui.TournamentScreen(game, back)

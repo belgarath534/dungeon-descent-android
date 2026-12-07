@@ -1,5 +1,9 @@
 package com.dungeon.descent.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+
+import androidx.compose.ui.semantics.contentDescription
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +42,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             "💰 ${game.gold}   💎 ${game.diamonds}   🔴 ${game.rubies}",
             spoken = "Wallet: ${game.gold} gold, ${game.diamonds} diamonds, ${game.rubies} rubies.",
         )
+        OnlineCount()
 
         // 12.5: gifts other players left at this player's graves.
         if (game.graveGiftNotes.isNotEmpty()) {
@@ -113,6 +118,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("⛏ The Mine", { onPlace("mine") }, spoken = "The Mine: dig for gold, diamonds and gun parts, and surface to keep them")
         ActionButton("🕯️ Hide and Seek", { onPlace("hideseek") }, spoken = "Hide and Seek: find the way out before the Darkness Swallower finds you. Use headphones")
         if (game.store.getItem("dd_command_center") != "off") ActionButton("⌨️ Command Center", { onPlace("commandcenter") }, spoken = "Command Center: type or speak commands to control the game")
+        ActionButton("⚔️ PVP Arena", { onPlace("pvp") }, spoken = "PVP Arena, fight another player with a room code")
         ActionButton("🐉 World Boss", { onPlace("worldboss") }, spoken = "Daily World Boss, one boss a day that every player fights together")
         ActionButton("🏆 Tournament", { onPlace("tournament") }, spoken = "Tournament, compete against other players for the highest score")
         ActionButton("⚔️ Daily Raid", { onPlace("raid") }, spoken = "Daily Raid: survive five waves of enemies for Mystery Coins, once a day")
@@ -162,4 +168,16 @@ private fun describe(ch: PlayerCharacter): String {
     if (ch.hardcoreMode) parts += "Hardcore."
     if (ch.completed) parts += "Conquered."
     return parts.joinToString(" ")
+}
+
+/** #menu-online-count: its own composable, so a player coming online redraws only this line.
+ *  It keeps its place even at 0, so nothing appears or disappears under TalkBack's focus. */
+@Composable
+private fun OnlineCount() {
+    val n = com.dungeon.descent.Presence.online
+    androidx.compose.material3.Text(
+        if (n > 0) "⚔ $n player${if (n == 1) "" else "s"} online" else " ",
+        color = Dim,
+        modifier = if (n > 0) Modifier.semantics { contentDescription = "$n players currently online" } else Modifier.clearAndSetSemantics {},
+    )
 }

@@ -597,6 +597,36 @@ class ScreensTest {
         rule.onNodeWithText("Cloud not ready. Check your connection.").performScrollTo().assertExists()
     }
 
+    @Test fun aPvPFightAgainstAnotherPlayer() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val tree = MemoryTree()
+        game.tree = tree
+        rule.runOnUiThread { game.create(com.dungeon.descent.core.PlayerCharacter.create("Aria", "Warrior", "Human", "Blacksmith",
+            com.dungeon.descent.core.GameData.dungeons[0], com.dungeon.descent.core.Difficulty.WANDERER)) }
+        rule.onNodeWithContentDescription("PVP Arena", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("PVP lobby")
+        rule.onNodeWithContentDescription("Select Aria for PVP battle").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Create a new PVP room and get a code to share").performScrollTo().performClick()
+        val code = (tree.get("pvp_rooms") as Map<*, *>).keys.single() as String
+        rule.onNodeWithContentDescription("Room code ${code.toList().joinToString(" ")}").assertExists()
+
+        // Someone on another device joins with the code.
+        val them = PvPArena(tree)
+        rule.runOnUiThread { them.select(com.dungeon.descent.core.PlayerCharacter.create("Bram", "Mage", "Elf", "Blacksmith",
+            com.dungeon.descent.core.GameData.dungeons[0], com.dungeon.descent.core.Difficulty.WANDERER)); them.join(code) }
+        rule.onNodeWithText("Bram the Mage joined", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Ready to fight").performScrollTo().performClick()
+        rule.runOnUiThread { them.ready() }
+        rule.onNodeWithContentDescription("Bram HP", substring = true).performScrollTo().assertExists()
+        assertEveryButtonIsLabelled("PVP battle")
+        if (!them.myTurn) rule.onNodeWithContentDescription("Attack").performScrollTo().performClick()
+        else rule.runOnUiThread { them.act(PvPArena.Action.taunt) }
+        rule.onAllNodesWithText("⚔️ The battle begins!").onFirst().performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue("leaving mid-battle tells the other player", them.stage == PvPArena.Stage.over)
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")

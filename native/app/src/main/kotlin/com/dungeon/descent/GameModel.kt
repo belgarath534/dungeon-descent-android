@@ -79,6 +79,9 @@ class GameModel(ctx: Context) {
         refresh()
     }
 
+    /** The shared Realtime Database by path (PvP rooms, presence); tests use one in memory. */
+    var tree: LiveTree = FirebaseTree(this)
+
     /** Where the cloud save lives (Firestore "saves"); tests use one in memory. */
     var saveBackend: CloudSave.Backend = CloudSave.Firestore(this)
 
