@@ -48,6 +48,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     data class BossRetryOffer(val penalty: Int, val boss: String, val killedBy: String, val spoken: String)
 
     private val dice = SystemDice()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var movePrefix = ""
     /** HP and bag size when the last action finished, to notice a drop to a quarter of your HP. */
     private var lastHp = 0
@@ -74,6 +75,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             roomTitle = Rooms.floorName(saved.floor, saved.dungeon)
             add("Run resumed on floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}.")
             if (grown.isNotEmpty()) add("🔨 Your gear caught up with your other heroes: " + grown.joinToString(", ") + ".")
+            saved.hunter?.let { h ->
+                add(Hunter.line(h.dist))
+                hunterChoice = h.dist <= 2 && phase != Phase.fighting
+            }
             lastHp = saved.hp
             Speech.announce("Run resumed. ${roomTitle}, floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}." +
                 (pendingEvent?.let { " ${it.title}. ${it.text} " + it.choices.joinToString(" or ") + "." } ?: "") +
@@ -164,6 +169,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             spoken += " Run modifier. ${m.name}. ${m.desc}"
         }
         add("✦ Daily quest: ${game.dailyQuests.summary}")
+        if (r.hunter != null) {
+            add("🏹 Hunter Mode active. Something has entered the dungeon behind you. It is 10 rooms away. Keep moving.")
+            spoken += " Hunter Mode. Something has entered the dungeon behind you. It is 10 rooms away."
+        }
         lastHp = r.hp
         persist()
         bump()
@@ -189,9 +198,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             pendingEvent?.let { Speech.announce("Choose what to do first. ${it.title}: " + it.choices.joinToString(" or ") + ".") }
             return
         }
-        if (phase != Phase.exploring) return
+        if (phase != Phase.exploring || hunterChoice) return
+        if (!hunterMoves()) return
         movePrefix = "Moving $dir. "
         enterRoom()
+        hunterAfterRoom()
     }
 
     fun enterRoom() {
@@ -641,6 +652,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     private fun enemyDefeated(e: Enemy, spoken: String, result: TurnResult? = null) {
+        if (Hunter.isHunter(e)) { hunterSlain(spoken); return }
         result?.rubiesGained?.let { if (it > 0) game.wallet.addRubies(it) }
         DamageTypes.remember(run, game.store)
         result?.achievements?.takeIf { it.isNotEmpty() }?.let { list -> list.forEach { achievements.increment(it) }; achievements.check() }
@@ -744,6 +756,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add(line); said += " $line"
             if (r.level > levels) { levelUp = r.level; if (r.skillChoices.isEmpty()) Skills.offer(r, dice) }
         }
+        // Killing an enemy is a turn passed: the hunter comes closer.
+        if (r.hunter != null && !hunterMoves(said)) return
         // The Elite Guardian falls: the gauntlet's waves come next, then the chamber opens.
         if (e.flag("guardian")) {
             r.preBossWaves = PreBossGauntlet.waves(dice)
@@ -1208,6 +1222,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Blacksmith.onFloor(r)?.let { add(it) }
         var floorLine = ""
         WhisperingForest.onFloor(r)?.let { add(it); floorLine += " $it" }
+        Hunter.newFloor(r)?.let { line ->
+            add(line)
+            floorLine = " $line"
+            hunterSounds(r.hunter?.dist ?: 10)
+        }
         if (r.voidCurse) { r.voidCurse = false; add("⚗️ The Void Curse lifts on the new floor.") }
         r.event = Events.active()
         if (r.xpBoostFloors > 0) {
@@ -1360,6 +1379,163 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Speech.announce("Progress saved. Floor ${run.floor}.")
     }
 
+    // MARK: Hunter Mode
+
+    /** Fight or run: the hunter is two rooms away or less. */
+    var hunterChoice by mutableStateOf(false); private set
+    /** The hunter's latest line, said after the room you walked into. */
+    private var hunterLine = ""
+    /** It just came within two rooms: ask once the room has played out. */
+    private var hunterAsk = false
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            val h = run.hunter ?: return
+            if (phase == Phase.defeat || phase == Phase.victory) return
+            val gap = Hunter.heartbeat(h.dist) ?: return
+            Sfx.play(R.raw.hunter_heartbeat, if (h.dist <= 2) 1f else 0.75f)
+            main.postDelayed(this, (gap * 1000).toLong())
+        }
+    }
+
+    private fun takeHunterLine(): String {
+        val l = hunterLine
+        hunterLine = ""
+        return if (l.isEmpty()) "" else " $l"
+    }
+
+    /** The hunter's turn, after a move or a won fight. False when it caught you (already handled). */
+    private fun hunterMoves(prefix: String = ""): Boolean {
+        hunterAsk = false
+        return when (val step = Hunter.advance(run) ?: return true) {
+            Hunter.Step.Caught -> { hunterCaught(prefix); false }
+            is Hunter.Step.Closer -> { closer(step.dist, step.line); true }
+            is Hunter.Step.Choose -> { closer(step.dist, step.line); true }
+        }
+    }
+
+    private fun closer(dist: Int, line: String) {
+        add(line)
+        hunterLine = line
+        hunterAsk = dist <= 2
+        hunterSounds(dist)
+    }
+
+    /** After the room: two rooms away and not in a fight means choose. */
+    private fun hunterAfterRoom() {
+        val h = run.hunter ?: return
+        if (!hunterAsk || hunterChoice || h.dist > 2 || phase == Phase.fighting || phase == Phase.defeat || phase == Phase.victory) return
+        if (hunterLine.isNotEmpty()) Speech.announce(takeHunterLine(), 0.8)
+        hunterAsk = false
+        hunterChoice = true
+        bump()
+        Speech.announce("The hunter is almost here. Choose: Fight the hunter, or Run and sprint away.", 1.0)
+    }
+
+    private fun hunterSounds(dist: Int) {
+        Tones.hunterPulse(dist)
+        main.removeCallbacks(heartbeat)
+        if (Hunter.heartbeat(dist) != null) main.post(heartbeat)
+    }
+
+    private fun stopHeartbeat() = main.removeCallbacks(heartbeat)
+
+    /** Stand your ground. The Hunter is a boss: there's no fleeing. */
+    fun hunterFight() {
+        if (!hunterChoice) return
+        hunterChoice = false
+        stopHeartbeat()
+        val r = run
+        val e = Hunter.enemy(r.level)
+        r.hunter = null
+        Combat.begin(r, e).forEach { add(it) }
+        val msg = "🏹 THE HUNTER attacks! HP: ${e.hp}. ATK: ${e.atk.first}-${e.atk.last}. This is the fight of your life."
+        add(msg)
+        Sfx.play(R.raw.hunter_jumpscare, 0.6f)
+        hunterLine = ""
+        finish(Phase.fighting, msg)
+    }
+
+    /** Sprint into the next room with it one room behind you. */
+    fun hunterRun() {
+        if (!hunterChoice) return
+        hunterChoice = false
+        val msg = Hunter.sprint(run)
+        add(msg)
+        hunterSounds(1)
+        if (phase == Phase.exploring) {
+            movePrefix = "$msg "
+            enterRoom()
+        } else {
+            persist()
+            bump()
+            Speech.announce(msg)
+        }
+    }
+
+    /** It caught you: a life lost and it circles back, or the end. */
+    private fun hunterCaught(prefix: String) {
+        val r = run
+        stopHeartbeat()
+        hunterChoice = false
+        hunterLine = ""
+        Sfx.play(R.raw.hunter_jumpscare, 1f)
+        val msg = "🏹 The hunter reaches you. There is nowhere left to run. You have been defeated."
+        add(msg)
+        achievements.record(GameEvent.Died)
+        val said = (if (prefix.isEmpty()) "" else "$prefix ") + msg
+        if (!Hunter.caught(r)) {
+            runOver("The Hunter", "$said Defeated. The hunter claims you. All lives lost.")
+            return
+        }
+        val back = "🏹 The hunter circles back. It is 8 rooms away. Do not waste this chance. Lives remaining: ${r.lives}."
+        add(back)
+        finish(if (r.roomsOnFloor >= r.floorRoomsNeeded && r.roomsOnFloor > 0) Phase.floorCleared else Phase.exploring, "$said $back")
+        hunterSounds(8)
+    }
+
+    /** The Hunter is dead: Hunter Mode is over for this run. */
+    private fun hunterSlain(spoken: String) {
+        val r = run
+        stopHeartbeat()
+        val (xp, gold) = Hunter.slain(r)
+        r.enemy = null
+        r.inCombat = false
+        r.gold += gold
+        game.wallet.addGold(gold)
+        r.kills += 1
+        val levels = Progression.gainXP(r, xp)
+        achievements.record(GameEvent.EnemyKilled(Hunter.enemy(r.level), r))
+        var msg = "🏹 THE HUNTER IS DEAD. You stood your ground and won. The dungeon is yours. Hunter Mode deactivated. Hunter's Trophy, $gold gold and $xp XP."
+        add(msg)
+        if (levels > 0) {
+            if (r.skillChoices.isEmpty()) Skills.offer(r, dice)
+            levelUp = r.level
+            achievements.record(GameEvent.LevelReached(r.level))
+            msg += " Level up! You are now level ${r.level}."
+        }
+        finish(if (r.roomsOnFloor >= r.floorRoomsNeeded && r.roomsOnFloor > 0) Phase.floorCleared else Phase.exploring, "$spoken $msg")
+    }
+
+    /** The run's Hunter switch (iOS's pause menu). */
+    fun toggleHunter() {
+        val r = run
+        val on = r.hunter == null
+        if (on) {
+            r.hunter = Hunter.State()
+            add("🏹 Hunter Mode enabled. Something stirs in the dark. It is 10 rooms behind you.")
+        } else {
+            r.hunter = null
+            hunterChoice = false
+            stopHeartbeat()
+            add("🏹 Hunter Mode disabled. The dungeon is silent again.")
+        }
+        game.updateCharacter(characterIndex) { it.hunterMode = on }
+        persist()
+        bump()
+        Speech.announce(if (on) "Hunter Mode enabled. Something stirs in the dark. It is 10 rooms behind you."
+            else "Hunter Mode disabled. The dungeon is silent again.")
+    }
+
     // MARK: The Echo Chamber (12.5)
 
     /** The note sounding now, lit on the screen. */
@@ -1368,7 +1544,6 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     var echoPlaying by mutableStateOf(false); private set
     /** Counts each playing, so leaving the room stops the rest of the notes. */
     private var echoGen = 0
-    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     /** Plays this round's notes, one after another. */
     fun echoListen() {
@@ -1466,8 +1641,9 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         persist()
         eventText = spoken
         bump()
-        Speech.announce(movePrefix + spoken + if (lowHp) " Warning: low HP." else "", if (screenChanges) 0.6 else 0.0)
+        Speech.announce(movePrefix + spoken + (if (lowHp) " Warning: low HP." else "") + takeHunterLine(), if (screenChanges) 0.6 else 0.0)
         movePrefix = ""
+        if (newPhase == Phase.exploring || newPhase == Phase.floorCleared) hunterAfterRoom()
     }
 
     private fun track(r: Run, result: TurnResult) {

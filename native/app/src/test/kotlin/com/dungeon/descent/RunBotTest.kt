@@ -32,7 +32,7 @@ class RunBotTest {
             val diff = listOf(Difficulty.WANDERER, Difficulty.NIGHTMARE, Difficulty.ENDLESS)[n % 3]
             val dungeon = GameData.dungeons[n % 2]
             val ch = PlayerCharacter.create("Bot$n", info.id, GameData.races[n % GameData.races.size].id,
-                GameData.professions[n % GameData.professions.size].id, dungeon, diff)
+                GameData.professions[n % GameData.professions.size].id, dungeon, diff, hunterMode = n % 2 == 1)
             if (!game.create(ch)) { game.deleteCharacter(0); game.create(ch) }
             val index = game.characters.indexOfFirst { it.name == "Bot$n" }
             try {
@@ -58,6 +58,56 @@ class RunBotTest {
         assertTrue(back.run.floor == floor && back.run.roomsOnFloor == rooms)
     }
 
+    @Test fun theHunterComesAndCanBeFought() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create("Prey", "Warrior", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER, hunterMode = true))
+        val i = game.characters.indexOfFirst { it.name == "Prey" }
+        val m = RunModel(game, i, resume = false)
+        assertTrue("Hunter Mode starts 10 rooms behind", m.run.hunter?.dist == 10)
+        // Walk (and win every fight at once) until it is two rooms away.
+        var steps = 0
+        while (!m.hunterChoice && steps++ < 200) {
+            val r = m.run
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        assertTrue("the hunter closed in and asked fight or run (step $steps)", m.hunterChoice)
+        assertTrue((m.run.hunter?.dist ?: 99) <= 2)
+        // Run once, then fight it.
+        m.hunterRun()
+        var guard = 0
+        while (!m.hunterChoice && m.run.hunter != null && guard++ < 50) {
+            val r = m.run
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        if (m.hunterChoice) {
+            m.hunterFight()
+            assertTrue(m.phase == Phase.fighting && m.run.enemy?.name == "The Hunter")
+            m.run.enemy?.hp = 1
+            repeat(5) { if (m.phase == Phase.fighting) { m.run.enemy?.hp = 1; m.act(PlayerAction.attack) } }
+            assertTrue("Hunter Mode ends when it dies", m.run.hunter == null && m.phase != Phase.fighting)
+            assertTrue(m.log.any { it.contains("THE HUNTER IS DEAD") })
+        } else {
+            // It caught us instead: a life lost, and it circles back to 8 rooms.
+            assertTrue(m.log.any { it.contains("The hunter reaches you") })
+        }
+    }
+
     /** Returns a problem, or null when the run ended or ran out of steps cleanly. */
     private fun play(game: GameModel, index: Int, rnd: Random, label: String): String? {
         val m = RunModel(game, index, resume = false)
@@ -66,12 +116,13 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
             when {
                 m.bossRetry != null -> m.acceptBossRetry(rnd.nextBoolean())
+                m.hunterChoice -> if (rnd.nextInt(3) == 0) m.hunterFight() else m.hunterRun()
                 m.levelUp != null ->
                     if (r.levelPoints > 0 && rnd.nextBoolean()) m.spend(Progression.Stat.entries.random(rnd)) else m.continueAfterLevelUp()
                 Multiclass.choosing(r) -> m.takeClassLevel(Multiclass.classes(r).random(rnd))

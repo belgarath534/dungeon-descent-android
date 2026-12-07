@@ -83,7 +83,11 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    notification is a Live Update on Android 16 (a status bar chip and a
    progress bar to the next boss) and an ongoing notification before that;
    big moments alert once when the app isn't open. Rivals wait for Firebase.
-   Next: the special modes (stalker, conductor, Hunter Mode, 3D, riddles,
+   Hunter Mode: on at creation or from the run, it closes in a room each
+   move and each won fight, with its pulse and heartbeat; fight it or run
+   at two rooms; caught costs a life. Sound effects are the game's own files
+   (heartbeat, jump scare, growl) in res/raw.
+   Next: the special modes (stalker, conductor, 3D, riddles,
    rhythm, boss timer, spells, guns, Home, the Blacksmith), settings, and
    the main menu's other places (Graveyard, Bestiary, shops).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

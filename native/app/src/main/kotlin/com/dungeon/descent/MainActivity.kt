@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
         game = GameModel.get(applicationContext)
         openEndless.value = intent?.getBooleanExtra(OPEN_ENDLESS, false) == true
         Speech.attach(window.decorView)
+        Sfx.attach(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {

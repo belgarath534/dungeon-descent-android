@@ -47,6 +47,7 @@ fun CreateScreen(game: GameModel, onDone: () -> Unit) {
     var dungeon by remember { mutableStateOf(dungeons.first()) }
     var diff by remember { mutableStateOf(Difficulty.WANDERER) }
     var hardcore by remember { mutableStateOf(false) }
+    var hunter by remember { mutableStateOf(false) }
     val spirits = remember {
         val earned = game.characters.flatMap { ch -> (ch.extra["earnedSpirits"] as? JsonArray)?.mapNotNull { it.asString() } ?: emptyList() }.toSet()
         Spirits.all.filter { it.rarity == "starter" || it.id in earned }
@@ -61,7 +62,7 @@ fun CreateScreen(game: GameModel, onDone: () -> Unit) {
             Speech.announce(error)
             return
         }
-        val ch = PlayerCharacter.create(n, cls, race, prof, dungeon, diff, spirit = spirit, hardcoreMode = hardcore)
+        val ch = PlayerCharacter.create(n, cls, race, prof, dungeon, diff, spirit = spirit, hunterMode = hunter, hardcoreMode = hardcore)
         if (!game.create(ch)) {
             error = "Your roster is full."
             Speech.announce(error)
@@ -69,7 +70,8 @@ fun CreateScreen(game: GameModel, onDone: () -> Unit) {
         }
         val sp = spirits.firstOrNull { it.id == spirit }?.name
         Speech.announce("$n created. $race $cls, $diff difficulty${sp?.let { ". Spirit: $it" } ?: ""}" +
-            (if (hardcore) ". Hardcore Mode on" else "") + ". Returning to character list.")
+            (if (hardcore) ". Hardcore Mode on" else "") +
+            (if (hunter) ". Hunter Mode on. Something will be hunting you" else "") + ". Returning to character list.")
         onDone()
     }
 
@@ -119,11 +121,23 @@ fun CreateScreen(game: GameModel, onDone: () -> Unit) {
             Switch(checked = hardcore, onCheckedChange = null)
         }
 
+        Heading("Hunter Mode")
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = hunter, role = Role.Switch, onValueChange = { hunter = it })
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Hunter: something follows you through the dungeon, a room closer every move. Fight it or run.",
+                 modifier = Modifier.weight(1f), color = if (hunter) Danger else Dim)
+            Switch(checked = hunter, onCheckedChange = null)
+        }
+
         Heading("Review")
         InfoText(
             (if (name.isBlank()) "Unnamed" else name.trim()) + ", $race $cls, $prof. $dungeon on ${diff.id}." +
                 (spirits.firstOrNull { it.id == spirit }?.let { " Spirit: ${it.name}." } ?: "") +
-                (if (hardcore) " Hardcore." else "")
+                (if (hardcore) " Hardcore." else "") + (if (hunter) " Hunter Mode." else "")
         )
         if (error.isNotEmpty()) InfoText(error, color = Danger)
         ActionButton("Create character", ::create, primary = true)

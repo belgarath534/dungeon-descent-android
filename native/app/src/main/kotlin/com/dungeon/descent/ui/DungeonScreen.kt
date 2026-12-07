@@ -57,6 +57,12 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                 InfoText("${retry.boss} defeated you. Fight again from full strength for ${retry.penalty} gold?")
                 ButtonPair("Retry", { model.acceptBossRetry(true) }, "Give up", { model.acceptBossRetry(false) })
             }
+            model.hunterChoice -> {
+                Heading("🏹 The Hunter")
+                InfoText("It is ${r.hunter?.dist ?: 1} room${if ((r.hunter?.dist ?: 1) == 1) "" else "s"} away. Fight it, or sprint into the next room.", color = Danger)
+                ActionButton("⚔ Fight the hunter", model::hunterFight, spoken = "Fight the hunter. It is a boss: there is no fleeing.", primary = true)
+                ActionButton("🏃 Run", model::hunterRun, spoken = "Run, and sprint into the next room")
+            }
             model.levelUp != null -> LevelUp(model)
             Multiclass.choosing(r) -> ClassLevel(model)
             r.skillChoices.isNotEmpty() && model.phase != Phase.fighting -> SkillChoice(model)
@@ -96,6 +102,10 @@ private fun Status(r: Run) {
             "Room ${r.roomsOnFloor} of ${r.floorRoomsNeeded}." + if (r.hardcore) " Hardcore." else "",
     )
     InfoText("⚔ $weapon · 🛡 $armor", spoken = "Weapon: $weapon. Armor: $armor.", color = Dim)
+    r.hunter?.let { h ->
+        InfoText("🏹 Hunter: ${h.dist} room${if (h.dist == 1) "" else "s"} behind", spoken = "The hunter is ${h.dist} room${if (h.dist == 1) "" else "s"} behind you.",
+            color = if (h.dist <= 3) Danger else Dim)
+    }
 }
 
 @Composable
@@ -115,6 +125,8 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit) {
             spoken = "Spend level points, ${r.levelPoints} to spend")
     }
     ActionButton("💾 Save", model::manualSave, spoken = "Save progress")
+    ActionButton(if (r.hunter != null) "🏹 Hunter Mode: on" else "🏹 Hunter Mode: off", model::toggleHunter,
+        spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
     ActionButton("Leave the dungeon", { model.fleeDungeon(); onLeave() },
         spoken = "Leave the dungeon and return to character list. Your run is saved.")
 }

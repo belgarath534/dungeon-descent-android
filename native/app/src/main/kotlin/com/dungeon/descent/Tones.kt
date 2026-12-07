@@ -7,12 +7,10 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.random.Random
 
 /**
- * Sounds made on the fly (no sound files): the Echo Chamber's four notes,
- * low on the left to high on the right like iOS's spatial audio, and the
- * growl of a wrong note, louder as the beast comes closer.
+ * Sounds made on the fly: the Echo Chamber's four notes, low on the left to
+ * high on the right like iOS's spatial audio, and the hunter's pulse.
  */
 object Tones {
     private const val RATE = 44100
@@ -31,16 +29,22 @@ object Tones {
         })
     }
 
-    fun echoGrowl(missesLeft: Int) {
-        val loud = when { missesLeft >= 2 -> 0.25; missesLeft == 1 -> 0.5; else -> 0.85 }
-        val rnd = Random(7)
-        var low = 0.0
-        play(stereo(1.1, 0f) { t, _ ->
-            // Low-passed noise with a slow throb: a rumble from the dark.
-            low += (rnd.nextDouble(-1.0, 1.0) - low) * 0.04
-            val env = min(1.0, t * 6) * min(1.0, (1.1 - t) * 4)
-            loud * env * (0.6 + 0.4 * sin(2 * PI * 7 * t)) * (low * 5 + 0.3 * sin(2 * PI * 55 * t))
+    /** The hunter's pulse: lower and quieter far off, higher and louder up close (like iOS). */
+    fun hunterPulse(dist: Int) {
+        val f = when { dist >= 6 -> 60.0; dist >= 4 -> 80.0; dist >= 2 -> 110.0; else -> 140.0 }
+        val vol = when { dist >= 6 -> 0.3; dist >= 4 -> 0.5; dist >= 2 -> 0.75; else -> 1.0 }
+        val twice = dist <= 2
+        play(stereo(if (twice) 0.7 else 0.3, 0f) { t, i ->
+            val local = if (t < 0.4) t else t - 0.4
+            val g = if (!twice && t >= 0.3) 0.0 else if (t in 0.3..0.4) 0.0 else 1.0
+            val ff = if (t >= 0.4) f * 1.1 else f
+            g * vol * 0.6 * min(1.0, i / 300.0) * exp(-6 * local) * sin(2 * PI * ff * t)
         })
+    }
+
+    /** A wrong note in the Echo Chamber: the growl from the dark (the game's own sound), louder as it comes closer. */
+    fun echoGrowl(missesLeft: Int) {
+        Sfx.play(R.raw.monster_growl, volume = when { missesLeft >= 2 -> 0.35f; missesLeft == 1 -> 0.65f; else -> 1f })
     }
 
     /** Builds [seconds] of 16-bit stereo; [pan] from -1 (left) to 1 (right). */
