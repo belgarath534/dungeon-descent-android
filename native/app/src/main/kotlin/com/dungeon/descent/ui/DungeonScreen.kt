@@ -231,6 +231,12 @@ private fun Exploring(model: RunModel, onSpells: (SpellPage) -> Unit, onPage: (R
             }
         }
     }
+    if (model.threeD) {
+        ActionButton("📡 Echo-Location", model::echoLocate,
+            spoken = "Echo-location. Sends out a sonar pulse. Each direction answers: a long tone down open doorways, a sharp click off walls")
+    }
+    ActionButton("🗺 Audio Map", model::audioMap,
+        spoken = "Audio map. Plays this floor as sounds around you, best with headphones. " + com.dungeon.descent.core.AudioMap.legend)
     ActionButton("🔍 Search the room", model::search, spoken = "Search this room")
     if (r.levelPoints > 0) {
         ActionButton("📊 Level points (${r.levelPoints})", model::openLevelPoints,

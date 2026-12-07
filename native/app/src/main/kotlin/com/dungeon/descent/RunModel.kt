@@ -153,6 +153,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Skills.offerRepick(r, dice)
         if (r.floor >= Challenges.bossFloor(r) && r.difficulty != Difficulty.ENDLESS) r.floorRoomsNeeded = 1
         Encounters.planFloor(r, dice)
+        r.roomGraph = if (ThreeDMode.isOn(game.store)) RoomGraph.generate(r.floorRoomsNeeded, dice) else null
         r.graves = Graves.forRun(r.dungeon, game.store)
         r.hpAtFloorStart = r.hp
         r.startedAt = System.currentTimeMillis() / 1000.0
@@ -188,6 +189,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         lastHp = r.hp
         persist()
         bump()
+        r.roomGraph?.let { g ->
+            add("🧊 3D Mode. ${g.exitsText}")
+            spoken += " 3D Mode. ${g.exitsText}"
+            Spatial.exitCues(g.here, after = 3.0)
+        }
         Speech.announce(spoken, 0.8)
         showStartCards(r)
     }
@@ -258,10 +264,86 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (phase != Phase.exploring || hunterChoice) return
         if (run.stalker != null) { stalkerMove(dir); return }
         if (run.conductor != null) { conductorStep(); return }
+        if (threeD) { Compass.entries.firstOrNull { it.name == dir }?.let { move3D(it); return } }
         if (!hunterMoves()) return
         movePrefix = "Moving $dir. "
         enterRoom()
         hunterAfterRoom()
+    }
+
+    // MARK: 3D Mode
+
+    val threeD: Boolean get() = ThreeDMode.isOn(game.store)
+    /** The way you last walked: the hunter follows from behind it. */
+    private var lastMove: Compass? = null
+    private var echoReadyAt = 0L
+
+    /** moveRoom3D: walls stop you; a door into a new room is enterRoom(); a room you've cleared is just a room. */
+    private fun move3D(d: Compass) {
+        val r = run
+        // Turned on mid-run: build this floor's rooms now.
+        if (r.roomGraph == null) r.roomGraph = RoomGraph.generate(maxOf(1, r.floorRoomsNeeded - r.roomsOnFloor), dice)
+        val g = r.roomGraph!!
+        val step = g.move(d)
+        if (step is RoomGraph.Step.Entered) g.ensureRooms(r.floorRoomsNeeded - r.roomsOnFloor - (if (step.firstVisit) 1 else 0), dice)
+        when (step) {
+            RoomGraph.Step.Wall -> {
+                Spatial.wallBump(d)
+                persist()
+                Speech.announce("There is a wall to the ${d.name}. ${g.exitsText}" + g.wayToNewText, latest = true)
+                Spatial.exitCues(g.here)
+            }
+            is RoomGraph.Step.Entered -> {
+                Spatial.footsteps(d)
+                lastMove = d
+                if (!hunterMoves()) return
+                if (step.firstVisit) {
+                    movePrefix = "Moving ${d.name}. ${g.exitsText} "
+                    enterRoom()
+                } else {
+                    persist()
+                    roomText = "You are back in a room you already cleared." + g.wayToNewText
+                    bump()
+                    Speech.announce("Moving ${d.name}. You are back in a room you already cleared. ${g.exitsText}" + g.wayToNewText + takeHunterLine())
+                }
+                hunterAfterRoom()
+                if (run.stalker == null && run.conductor == null && !run.inCombat) Spatial.exitCues(g.here)
+            }
+        }
+    }
+
+    /** Where you are and which ways are open, in 3D Mode. */
+    val exitsText: String? get() = if (threeD) run.roomGraph?.let { it.exitsText + it.wayToNewText } else null
+
+    /** echoLocate: a sonar pulse. Each direction answers by sound, then it's said. */
+    fun echoLocate() {
+        if (!threeD) { Speech.announce("Echo-location needs 3D Mode turned on in Settings, Beta Features."); return }
+        if (phase != Phase.exploring || run.stalker != null || run.conductor != null) {
+            Speech.announce("Echo-location only works while exploring, not during combat.")
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < echoReadyAt) return
+        echoReadyAt = now + 1400
+        val r = run
+        if (r.roomGraph == null) r.roomGraph = RoomGraph.generate(maxOf(1, r.floorRoomsNeeded - r.roomsOnFloor), dice)
+        val e = r.roomGraph!!.echo(RoomGraph.ahead(r))
+        Spatial.echo(e)
+        // Let the pulse play out before TalkBack talks over it.
+        Speech.announce(e.summary, 1.3)
+    }
+
+    /** 12.0 Audio Map: the floor as sounds placed around you, then what it means. The first time, which sound is which. */
+    fun audioMap() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < echoReadyAt) return
+        val m = AudioMap.build(run, Challenges.bossFloor(run), lastMove?.opposite ?: Compass.south)
+        val length = m.cues.size * AudioMap.gap + 0.5
+        echoReadyAt = now + (length * 1000).toLong()
+        Spatial.audioMap(m)
+        val first = game.store.getItem("swift_audio_map_heard") == null
+        game.store.setItem("swift_audio_map_heard", "1")
+        Speech.announce(m.summary + if (first) " " + AudioMap.legend else "", length)
     }
 
     fun enterRoom() {
@@ -1365,6 +1447,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         r.hpAtFloorStart = r.hp
         r.floorStats = FloorStats(goldStart = r.gold)
         Encounters.planFloor(r, d)
+        r.roomGraph = if (threeD) RoomGraph.generate(r.floorRoomsNeeded, d) else null
+        if (threeD) Spatial.descent()
         val floor = r.floor
         game.updateCharacter(characterIndex) { it.floor = maxOf(it.floor, floor) }
         shop = Inventory.shopStock(r, d)
@@ -1377,6 +1461,14 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (Challenges.has(r, "no-shop") || Impossible.noMerchant(r, floor)) {
             shop = emptyList()
             phase = Phase.exploring
+            r.roomGraph?.let { g ->
+                // 3D Mode: you're standing in the floor's first room; walk on yourself.
+                persist()
+                bump()
+                Speech.announce("Floor $floor of ${Challenges.bossFloor(r)}. No merchant today. $roomTitle. ${g.exitsText}$questLine", 0.6)
+                Spatial.exitCues(g.here)
+                return
+            }
             movePrefix = "Floor $floor of ${Challenges.bossFloor(r)}. No merchant today. $questLine "
             enterRoom()
             return
@@ -1390,6 +1482,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val r = run
         r.floorRoomsNeeded += 3
         r.floorStats = FloorStats(goldStart = r.gold)
+        if (threeD) {
+            val g = r.roomGraph
+            if (g == null) r.roomGraph = RoomGraph.generate(3, dice) else g.extend(3, dice)
+        }
         add("🗺 You wander further. The floor opens up with more rooms to explore.")
         finish(Phase.exploring, "Wandering floor ${r.floor}. 3 more rooms added. Explore carefully.")
     }
@@ -1439,6 +1535,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         phase = Phase.exploring
+        if (threeD) run.roomGraph?.let { g ->
+            persist()
+            bump()
+            Speech.announce("You leave the merchant. $roomTitle. ${g.exitsText}", 0.6)
+            Spatial.exitCues(g.here)
+            return
+        }
         movePrefix = "You leave the merchant. Continuing your descent. "
         enterRoom()
     }
@@ -1931,6 +2034,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun startStalker() {
         val s = StalkerFloor.start(dice)
         run.stalker = s
+        // The room it took you in doesn't count; it's still new.
+        run.roomGraph?.unvisitHere()
         add("🌑 Something stirs in the darkness. The Darkness Swallower is in this room with you.")
         Sfx.startLoop(R.raw.monster_growl, s.growlVolume.toFloat(), s.pan.toFloat())
         finish(Phase.exploring, "Something stirs in the darkness. Move carefully — the Darkness Swallower is somewhere in this room with you. " +
@@ -2857,6 +2962,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         persist()
         eventText = spoken
         bump()
+        var spoken = spoken
+        val g = r.roomGraph
+        val exits = exitsText
+        if (newPhase == Phase.exploring && g != null && exits != null && r.stalker == null && r.conductor == null && g.exitsText !in movePrefix + spoken) {
+            spoken += " $exits"
+            Spatial.exitCues(g.here, after = 2.5)
+        }
         Speech.announce(movePrefix + spoken + (if (lowHp) " Warning: low HP." else "") + takeHunterLine(), if (screenChanges) 0.6 else 0.0)
         movePrefix = ""
         if (newPhase == Phase.exploring || newPhase == Phase.floorCleared) hunterAfterRoom()

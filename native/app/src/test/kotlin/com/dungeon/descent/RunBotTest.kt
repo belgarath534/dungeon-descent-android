@@ -14,6 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import com.dungeon.descent.core.Compass
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
@@ -201,6 +202,43 @@ class RunBotTest {
         assertTrue("the boss fell (${m.phase})", m.phase == Phase.victory)
         m.travel(GameData.dungeons[0], newGamePlus = true)
         assertTrue(m.phase == Phase.exploring && m.run.ngPlus && m.run.floor == 1)
+    }
+
+    @Test fun walkingAFloorIn3DMode() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        com.dungeon.descent.core.ThreeDMode.setOn(true, game.store)
+        game.create(PlayerCharacter.create("Bat", "Rogue", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
+        val m = RunModel(game, game.characters.indexOfFirst { it.name == "Bat" }, resume = false)
+        val r = m.run
+        val g = r.roomGraph
+        assertTrue("the floor's rooms are built", m.threeD && g != null)
+        assertTrue(m.log.any { it.startsWith("🧊 3D Mode.") })
+        // A wall stops you and nothing happens.
+        Compass.entries.firstOrNull { !g!!.here.has(it) }?.let { wall ->
+            val rooms = r.roomsOnFloor
+            m.move(wall.name)
+            assertTrue(r.roomsOnFloor == rooms && m.phase == Phase.exploring)
+        }
+        m.echoLocate()
+        m.audioMap()
+        // Follow the way to new rooms until the floor is done.
+        var steps = 0
+        while (m.phase != Phase.floorCleared && steps++ < 300) {
+            r.hp = r.maxHp
+            r.conductor = null; r.stalker = null
+            when {
+                m.clockTicking -> ShadowLooper.idleMainLooper(6, TimeUnit.SECONDS)
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move((r.roomGraph!!.wayToNew() ?: r.roomGraph!!.here.doors.first()).name)
+            }
+        }
+        assertTrue("the floor was walked in 3D (${m.phase}, step $steps)", m.phase == Phase.floorCleared)
+        m.descend()
+        assertTrue("the next floor has its own rooms", m.run.roomGraph != null && m.run.floor == 2)
     }
 
     @Test fun escapingTheDarknessSwallower() {

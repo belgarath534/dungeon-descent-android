@@ -60,6 +60,62 @@ object Tones {
         })
     }
 
+    enum class Wave { sine, square, sawtooth }
+
+    /** One synth note in a mix: a quick attack and an exponential fade (_echoOsc), placed left to right. */
+    data class Voice(val wave: Wave, val freq: Double, val seconds: Double, val peak: Double,
+                     val pan: Float = 0f, val volume: Double = 1.0, val delay: Double = 0.0)
+
+    /** Several notes, each at its own time and place, played as one sound. */
+    fun mix(voices: List<Voice>) {
+        if (voices.isEmpty()) return
+        val total = voices.maxOf { it.delay + it.seconds } + 0.05
+        val n = (RATE * total).toInt()
+        val l = DoubleArray(n)
+        val r = DoubleArray(n)
+        for (v in voices) {
+            val start = (v.delay * RATE).toInt()
+            val len = (v.seconds * RATE).toInt()
+            val left = minOf(1.0, 1.0 - v.pan) * v.volume
+            val right = minOf(1.0, 1.0 + v.pan) * v.volume
+            var phase = 0.0
+            for (i in 0 until len) {
+                val j = start + i
+                if (j >= n) break
+                val t = i.toDouble() / RATE
+                phase += v.freq / RATE
+                val p = phase - kotlin.math.floor(phase)
+                val w = when (v.wave) {
+                    Wave.sine -> sin(2 * PI * p)
+                    Wave.square -> if (p < 0.5) 1.0 else -1.0
+                    Wave.sawtooth -> 2 * p - 1
+                }
+                // Attack in 5 ms, then down to silence by the end.
+                val env = min(1.0, t / 0.005) * Math.pow(0.001, t / v.seconds)
+                val s = w * env * v.peak
+                l[j] += s * left
+                r[j] += s * right
+            }
+        }
+        val out = ShortArray(n * 2)
+        for (i in 0 until n) {
+            out[2 * i] = (l[i].coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+            out[2 * i + 1] = (r[i].coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+        }
+        play(out)
+    }
+
+    /** playDescentCue: a falling sweep as you go deeper. */
+    fun descent() {
+        var phase = 0.0
+        play(stereo(0.8, 0f) { t, _ ->
+            val f = 520 * Math.pow(110.0 / 520.0, min(1.0, t / 0.7))
+            phase += f / RATE
+            val amp = if (t < 0.05) t / 0.05 else Math.pow(0.0001, (t - 0.05) / 0.7)
+            sin(2 * PI * phase) * amp * 0.3
+        })
+    }
+
     /** Builds [seconds] of 16-bit stereo; [pan] from -1 (left) to 1 (right). */
     private fun stereo(seconds: Double, pan: Float, wave: (t: Double, i: Int) -> Double): ShortArray {
         val n = (RATE * seconds).toInt()
