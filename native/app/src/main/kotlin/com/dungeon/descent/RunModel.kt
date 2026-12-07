@@ -259,6 +259,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add("${boss.icon} ${boss.name} rises before you. ${boss.hp} HP.")
             spoken += " ${boss.name} rises before you. ${boss.hp} HP." + thirdEye(r)
             finish(Phase.fighting, spoken)
+            startBossTimer()
             return
         }
 
@@ -556,7 +557,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     // MARK: Fighting
 
     fun act(action: PlayerAction, bomb: Boolean = false) {
-        if (phase != Phase.fighting) return
+        if (phase != Phase.fighting || riddle != null) return
         if (action == PlayerAction.defend && RunModifiers.noDefend(run)) { Speech.announce("Cannot defend in Berserk Mode."); return }
         if (action == PlayerAction.flee && !ClassTraits.canFlee(run)) {
             add("No Retreat — Berserkers cannot flee.")
@@ -585,7 +586,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (NewFoes.isNew(r.enemy)) { /* listening enemies always speak */ }
         else if (!settings.combatAnnouncements && result.bossPhaseMessage == null) spoken = questLine
         else if (settings.briefCombat && result.bossPhaseMessage == null) spoken = brief(action, result, r) + questLine
+        val q = if (action == PlayerAction.attack || action == PlayerAction.heavy) BossRiddles.roll(r, dice) else null
         finish(Phase.fighting, spoken)
+        checkBossTimer()
+        q?.let { ask(it) }
     }
 
     /** Fled, enemy fled, enemy died or you died. True when the turn's outcome was handled. */
@@ -1028,6 +1032,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun skillCost(s: Skill) = Skills.cost(s, run)
 
     fun useSkill(effect: String) {
+        if (riddle != null) return
         if (phase != Phase.fighting) return
         val r = run
         val newSkill = effect !in r.skillsUsed
@@ -1377,6 +1382,104 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val t = LocalTime.now()
         eventText = "Progress saved at floor ${run.floor}. ${t.hour}:${"%02d".format(t.minute)}. The dungeon acknowledges your caution."
         Speech.announce("Progress saved. Floor ${run.floor}.")
+    }
+
+    // MARK: Boss riddles
+
+    /** The boss's riddle, waiting for an answer. */
+    var riddle by mutableStateOf<BossRiddles.Riddle?>(null); private set
+    var riddleSeconds by mutableIntStateOf(0); private set
+    private val riddleTick = object : Runnable {
+        override fun run() {
+            if (riddle == null) return
+            riddleSeconds -= 1
+            if (riddleSeconds == 10) Speech.announce("10 seconds remaining.")
+            if (riddleSeconds == 5) Speech.announce("5. 4. 3. 2. 1.")
+            if (riddleSeconds <= 0) answerRiddle(null) else main.postDelayed(this, 1000)
+        }
+    }
+
+    private fun ask(q: BossRiddles.Riddle) {
+        riddle = q
+        riddleSeconds = BossRiddles.seconds
+        add("❓ The boss pauses. It speaks: ${q.question}")
+        Speech.announce(BossRiddles.spoken(q), 1.2)
+        main.removeCallbacks(riddleTick)
+        main.postDelayed(riddleTick, 1000)
+    }
+
+    /** An answer, or null when time runs out. */
+    fun answerRiddle(choice: Int?) {
+        val q = riddle ?: return
+        main.removeCallbacks(riddleTick)
+        riddle = null
+        val (right, message) = BossRiddles.answer(run, q, choice)
+        persist()
+        add(message)
+        achievements.increment(if (right) "riddlesCorrect" else "riddlesWrong")
+        if (right && run.dungeon == "The Infernal Descent") achievements.increment("infernalRiddlesSolved")
+        achievements.check()
+        bump()
+        Speech.announce(if (right) "Correct answer. The boss falls silent. You recover ${BossRiddles.heal} HP."
+            else "Wrong answer. The boss is enraged. Its attack has increased by 25 percent.")
+    }
+
+    // MARK: The boss timer
+
+    /** Seconds left to bring the boss below half its HP; null when no timer runs. */
+    var bossTimerLeft by mutableStateOf<Int?>(null); private set
+    private val bossTick = object : Runnable {
+        override fun run() {
+            var left = bossTimerLeft ?: return
+            // The fight ended some other way.
+            if (phase != Phase.fighting || run.enemy?.isBoss != true) { stopBossTimer(); return }
+            // Skills, spells and items count too, not only attacks.
+            if (BossTimer.beaten(run)) { checkBossTimer(); return }
+            left -= 1
+            bossTimerLeft = left
+            when (left) {
+                60 -> Speech.announce("One minute remaining on the boss timer.")
+                30 -> Speech.announce("30 seconds. Hurry.")
+                10 -> Speech.announce("10 seconds!")
+            }
+            if (left > 0) { main.postDelayed(this, 1000); return }
+            stopBossTimer()
+            BossTimer.enrage(run, dice)?.let { line ->
+                persist()
+                add(line)
+                achievements.increment("bossEnrages")
+                achievements.check()
+                bump()
+                Speech.announce("Time is up. The boss grows impatient. Attack increased by 25 percent. A ${run.foes.lastOrNull()?.name ?: "minion"} joins the fight.")
+            }
+        }
+    }
+
+    /** 1.5 seconds after the boss appears. */
+    private fun startBossTimer() {
+        val total = BossTimer.seconds(run)
+        main.postDelayed({
+            if (phase != Phase.fighting || run.enemy?.isBoss != true) return@postDelayed
+            bossTimerLeft = total
+            Speech.announce("Boss timer started. You have ${total / 60} minutes to reduce the boss below 50 percent HP.")
+            main.removeCallbacks(bossTick)
+            main.postDelayed(bossTick, 1000)
+        }, 1500)
+    }
+
+    /** Below half its HP in time. */
+    private fun checkBossTimer() {
+        if (bossTimerLeft == null || !BossTimer.beaten(run)) return
+        stopBossTimer()
+        add("⏱ You beat the timer! The boss staggers.")
+        achievements.increment("bossTimerBeaten")
+        achievements.check()
+        Speech.announce("You beat the boss timer! The boss is staggered.", 1.0)
+    }
+
+    private fun stopBossTimer() {
+        main.removeCallbacks(bossTick)
+        bossTimerLeft = null
     }
 
     // MARK: Hunter Mode

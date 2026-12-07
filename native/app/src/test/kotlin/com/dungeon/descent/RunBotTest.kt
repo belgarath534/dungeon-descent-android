@@ -108,6 +108,55 @@ class RunBotTest {
         }
     }
 
+    @Test fun bossRiddleAndBossTimer() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
+        val m = RunModel(game, game.characters.indexOfFirst { it.name == "Sphinx" }, resume = false)
+        val r = m.run
+        r.floor = com.dungeon.descent.core.Challenges.bossFloor(r)
+        r.floorRoomsNeeded = 1
+        r.roomsOnFloor = 0
+        m.move("north")
+        // The Elite Guardian and the gauntlet's waves come first.
+        var guard = 0
+        while (!(m.phase == Phase.fighting && r.enemy?.isBoss == true) && guard++ < 40) {
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.fighting -> { r.enemy?.hp = 1; r.hp = r.maxHp; m.act(PlayerAction.attack) }
+                m.phase == Phase.event -> m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                else -> m.move("north")
+            }
+        }
+        assertTrue("a boss fight: ${m.phase} ${r.enemy?.name}", m.phase == Phase.fighting && r.enemy?.isBoss == true)
+        val looper = ShadowLooper.shadowMainLooper()
+        looper.idleFor(2, TimeUnit.SECONDS)
+        assertTrue("the boss timer started", m.bossTimerLeft != null)
+
+        // Attack (without killing it or dying) until it asks its riddle: 22% a turn.
+        var turns = 0
+        while (m.riddle == null && turns++ < 200 && m.phase == Phase.fighting) {
+            r.enemy?.let { it.hp = it.maxHp }
+            r.hp = r.maxHp
+            m.act(PlayerAction.attack)
+        }
+        val q = m.riddle
+        assertTrue("a riddle came within $turns turns", q != null)
+        r.hp = 1
+        m.act(PlayerAction.attack)
+        assertTrue("no attacking while the riddle waits", r.hp == 1)
+        m.answerRiddle(q!!.correct)
+        assertTrue("the right answer heals", r.hp == 1 + com.dungeon.descent.core.BossRiddles.heal)
+        assertTrue(m.riddle == null)
+
+        // Let the timer run out: the boss enrages and a minion joins.
+        r.hp = r.maxHp
+        val foes = r.foes.size
+        looper.idleFor(com.dungeon.descent.core.BossTimer.seconds(r).toLong() + 5, TimeUnit.SECONDS)
+        assertTrue("the timer ended", m.bossTimerLeft == null)
+        assertTrue("a minion joined: ${r.foes.size} vs $foes", r.foes.size > foes || m.log.any { it.contains("⏱") || it.contains("impatient") })
+    }
+
     /** Returns a problem, or null when the run ended or ran out of steps cleanly. */
     private fun play(game: GameModel, index: Int, rnd: Random, label: String): String? {
         val m = RunModel(game, index, resume = false)
@@ -116,12 +165,13 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} riddle ${m.riddle?.question} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
             when {
                 m.bossRetry != null -> m.acceptBossRetry(rnd.nextBoolean())
+                m.riddle != null -> m.answerRiddle(if (rnd.nextBoolean()) m.riddle!!.correct else rnd.nextInt(3))
                 m.hunterChoice -> if (rnd.nextInt(3) == 0) m.hunterFight() else m.hunterRun()
                 m.levelUp != null ->
                     if (r.levelPoints > 0 && rnd.nextBoolean()) m.spend(Progression.Stat.entries.random(rnd)) else m.continueAfterLevelUp()

@@ -57,6 +57,15 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                 InfoText("${retry.boss} defeated you. Fight again from full strength for ${retry.penalty} gold?")
                 ButtonPair("Retry", { model.acceptBossRetry(true) }, "Give up", { model.acceptBossRetry(false) })
             }
+            model.riddle != null -> {
+                val q = model.riddle!!
+                Heading("❓ The Boss Speaks")
+                InfoText(q.question)
+                InfoText("${model.riddleSeconds} seconds", spoken = "${model.riddleSeconds} seconds left", color = Danger)
+                q.answers.forEachIndexed { i, a ->
+                    ActionButton("${i + 1}. $a", { model.answerRiddle(i) }, spoken = "Answer ${i + 1}: $a")
+                }
+            }
             model.hunterChoice -> {
                 Heading("🏹 The Hunter")
                 InfoText("It is ${r.hunter?.dist ?: 1} room${if ((r.hunter?.dist ?: 1) == 1) "" else "s"} away. Fight it, or sprint into the next room.", color = Danger)
@@ -180,6 +189,12 @@ private fun Fight(model: RunModel) {
     val r = model.run
     val e = r.enemy ?: return
     Heading("Combat")
+    model.bossTimerLeft?.let { left ->
+        // Said in whole minutes, so TalkBack isn't read a new number every second.
+        InfoText("⏱ Boss timer ${left / 60}:${"%02d".format(left % 60)}",
+            spoken = if (left >= 60) "Boss timer: about ${left / 60 + 1} minutes left" else "Boss timer: less than a minute left",
+            color = if (left <= 30) Danger else Gold)
+    }
     InfoText("${e.icon} ${e.name}: ${e.hp}/${e.maxHp} HP", spoken = "${e.name}, ${e.hp} of ${e.maxHp} HP.", color = Danger)
     if (r.foes.isNotEmpty()) {
         Heading("Other enemies")
