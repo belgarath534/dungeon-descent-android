@@ -209,6 +209,23 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Create a new character").assertExists()
     }
 
+    @Test fun forgingASpiritInTheBestiary() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        game.store.setItem("dd_soul_fragments", "25")
+        rule.onNodeWithContentDescription("Bestiary", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Spirit Builder", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Spirit Builder")
+        rule.onNode(hasSetTextAction()).performTextInput("Ember")
+        rule.onNodeWithText(com.dungeon.descent.core.CustomSpirits.abilities.first().label).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Build spirit for 25 soul fragments").performScrollTo().performClick()
+        rule.onNodeWithText("Spirit created!", substring = true).assertExists()
+        assertTrue("the fragments were spent", com.dungeon.descent.core.CustomSpirits.fragments(game.store) == 0)
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Spirits").performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Your Forged Spirits")).assertExists()
+        rule.onAllNodesWithText("Ember", substring = true).onFirst().assertExists()
+    }
+
     @Test fun endlessDescentStartsFromTheMenu() {
         // Make a character first, through the screens.
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()

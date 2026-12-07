@@ -122,6 +122,11 @@ fun BestiaryScreen(game: GameModel, back: () -> Unit) {
 
 @Composable
 private fun EnemyBestiary(game: GameModel) {
+    var building by remember { mutableStateOf(false) }
+    if (building) {
+        SpiritBuilder(game) { building = false; CustomSpirits.reload(game.store); Speech.announce("Spirit builder closed.") }
+        return
+    }
     val kills = remember { game.bestiaryKills }
     var filter by remember { mutableStateOf("all") }
     var choosing by remember { mutableStateOf(false) }
@@ -140,6 +145,8 @@ private fun EnemyBestiary(game: GameModel) {
     LaunchedEffect(Unit) { Speech.announce("Bestiary. $revealed of ${list.size} enemies revealed.", 0.6) }
 
     InfoText("A record of the creatures you have faced in the dark.", color = Dim)
+    ActionButton("🔮 Spirit Builder: Craft Your Own Companion", { building = true },
+        spoken = "Spirit Builder: craft your own spirit using Soul Fragments")
     InfoText("Enemies revealed: $revealed of ${list.size}")
     OutlinedTextField(search, { search = it; visible = 40 }, label = { Text("Search enemies") }, singleLine = true,
         modifier = Modifier.fillMaxWidth())
@@ -266,5 +273,59 @@ fun WhatsNewScreen(back: () -> Unit) {
             for (ch in v.changes) InfoText("• $ch")
         }
         if (versions.size > visible) ActionButton("Load More (${versions.size - visible} remaining)", { visible += 10 })
+    }
+}
+
+/** #spirit-builder-overlay: 25 Soul Fragments make a spirit of your own. */
+@Composable
+fun SpiritBuilder(game: GameModel, close: () -> Unit) {
+    val frags = CustomSpirits.fragments(game.store)
+    var name by remember { mutableStateOf("") }
+    var icon by remember { mutableStateOf(CustomSpirits.icons[0]) }
+    var ability by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf("") }
+    var built by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        Speech.announce(if (frags >= CustomSpirits.COST) "Spirit Builder. You have $frags fragments. Name your spirit, choose an icon and ability, then press Build."
+            else "Spirit Builder. $frags of ${CustomSpirits.COST} fragments. Keep killing enemies.", 0.6)
+    }
+    Heading("🔮 Spirit Builder")
+    ActionButton("✕ Close", close, spoken = "Close spirit builder")
+    InfoText("$frags of ${CustomSpirits.COST} Soul Fragments collected.", color = Gold)
+    val done = built
+    when {
+        done != null -> {
+            InfoText(done)
+            ActionButton("Done", close, primary = true)
+        }
+        frags < CustomSpirits.COST -> InfoText("Soul Fragments drop from 40% of the enemies you defeat. Collect 25 to forge a spirit companion of your own: " +
+            "any character can take it into the dungeon. ${CustomSpirits.COST - frags} more needed.")
+        else -> {
+            OutlinedTextField(name, { name = it.take(24) }, label = { Text("Spirit name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Heading("Icon")
+            ChoiceGroup(CustomSpirits.icons.map { Choice(it, it) }, icon) { icon = it; Speech.announce("Icon $it selected.") }
+            Heading("Ability")
+            ChoiceGroup(CustomSpirits.abilities.map { Choice(it.id, it.label, it.desc) }, ability) { id ->
+                ability = id
+                CustomSpirits.abilities.firstOrNull { it.id == id }?.let { Speech.announce("${it.label} selected.") }
+            }
+            if (error.isNotEmpty()) InfoText(error, color = Danger)
+            ActionButton("🔮 Build Spirit: 25 Fragments", {
+                val a = ability ?: ""
+                val problem = CustomSpirits.build(name, icon, a, game.store)
+                if (problem != null) {
+                    error = problem
+                    Speech.announce(problem)
+                } else {
+                    game.achievements.increment("customSpiritBuilt")
+                    game.achievements.check()
+                    com.dungeon.descent.Sfx.play(com.dungeon.descent.R.raw.sfx_unlock)
+                    val desc = CustomSpirits.abilities.firstOrNull { it.id == a }?.desc ?: ""
+                    val msg = "Spirit created! $icon ${name.trim()}. $desc Every character can pick it from the spirit picker. It wakes at level 5."
+                    built = msg
+                    Speech.announce(msg)
+                }
+            }, spoken = "Build spirit for 25 soul fragments", primary = true)
+        }
     }
 }
