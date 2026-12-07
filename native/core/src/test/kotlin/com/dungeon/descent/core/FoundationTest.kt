@@ -9,12 +9,16 @@ class FoundationTest {
         assertEquals(3, jsRound(2.5))
         assertEquals(-2, jsRound(-2.5))
         assertEquals(2, jsRound(2.4))
+        assertEquals(40, jsRound(39.6))
+        assertEquals(79, jsRound(79.2))
     }
 
     @Test fun jsParseIntMatchesJavaScript() {
+        assertEquals(250, jsParseInt("250"))
         assertEquals(12, jsParseInt("12abc"))
         assertEquals(-7, jsParseInt("  -7"))
         assertNull(jsParseInt("abc"))
+        assertNull(jsParseInt(null))
     }
 
     @Test fun seededDiceRollTheSameAsOnTheIphone() {

@@ -8,51 +8,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Ports ConductorTests. */
+/** Ports ConductorTests (the move and verse tests are in RoomEventsTest). */
 class ConductorTest {
     private fun hero(floor: Int = 5): Run {
         val r = Run(PlayerCharacter.create("Co", "Warrior", "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
         r.floor = floor
         return r
-    }
-
-    @Test fun moveOnlyWithMusic() {
-        val h = ConductorHall(4)
-        assertEquals(7, h.length)
-        repeat(3) { assertEquals(ConductorHall.Outcome.moved, h.move()) }
-        assertFalse(h.near)
-        assertEquals(ConductorHall.Outcome.moved, h.move())
-        assertTrue(h.near)
-        h.silent = true
-        assertEquals(ConductorHall.Outcome.caught, h.move())
-        assertEquals(2, h.step)
-        assertEquals(ConductorHall.Outcome.caught, h.move())
-        assertEquals(0, h.step)
-        assertEquals(ConductorHall.Outcome.taken, h.move())
-        val g = ConductorHall(9)
-        assertEquals(8, g.length)
-        repeat(7) { assertEquals(ConductorHall.Outcome.moved, g.move()) }
-        assertEquals(ConductorHall.Outcome.escaped, g.move())
-    }
-
-    @Test fun versesGetHarderDeeper() {
-        val dice = SeededDice(7u)
-        var fakeOuts = 0
-        var stops = 0
-        repeat(400) {
-            val v = ConductorHall(3).verse(dice)
-            assertTrue(v.play in 3.0..8.0)
-            assertTrue(v.silence in 2.5..4.5)
-            if (v.drag && !v.stops) fakeOuts++
-            if (v.stops) stops++
-            val d = ConductorHall(10).verse(dice)
-            assertTrue(d.play < 5.3)
-            assertTrue(d.silence > 3.4)
-        }
-        assertTrue(fakeOuts > 50, "$fakeOuts")
-        assertTrue(stops > 200, "$stops")
-        assertEquals(1.0, ConductorHall(3).tempo)
-        assertTrue(ConductorHall(10).tempo > 1.15)
     }
 
     @Test fun startsOncePerFloorAndNotOnBossFloors() {
