@@ -227,6 +227,25 @@ class RunBotTest {
         assertTrue("today's time is kept", c.todaysBest(m.game.store) != null)
     }
 
+    @Test fun climbingTheSpire() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create("Climber", "Warrior", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
+        val m = SpireModel(game)
+        m.characterIndex = game.characters.indexOfFirst { it.name == "Climber" }
+        m.start()
+        val start = m.run!!.floor
+        var guard = 0
+        while (m.run!!.floor < start + 3 && guard++ < 300) {
+            val r = m.run!!
+            r.hp = r.maxHp
+            if (r.cleared) m.next() else m.act(com.dungeon.descent.core.Spire.Action.attack)
+        }
+        assertTrue("climbed three floors (${m.run!!.floor}, step $guard)", m.run!!.floor >= start + 3 && m.stage == SpireModel.Stage.climbing)
+        assertTrue("the best floor is saved", com.dungeon.descent.core.Spire.bestFloor(game.store) >= start + 3)
+        m.leave()
+        assertTrue(m.stage == SpireModel.Stage.setup)
+    }
+
     @Test fun theBossShowsItsCardFirst() {
         val m = shadowRun("Herald")
         // The opening quote or the dungeon's intro comes up as a card you can skip.

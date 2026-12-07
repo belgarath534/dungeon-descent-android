@@ -172,7 +172,7 @@ class ScreensTest {
         rule.onAllNodesWithText("Delete").onLast().performClick()
 
         for ((button, heading) in listOf("Bestiary" to "📖 The Bestiary", "Graveyard" to "⚰️ The Graveyard",
-            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
+            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "The Spire:" to "🗼 The Spire", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
             rule.onNodeWithContentDescription(button, substring = true).performScrollTo().performClick()
             rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(heading)).onFirst().assertExists()
             assertEveryButtonIsLabelled(heading)

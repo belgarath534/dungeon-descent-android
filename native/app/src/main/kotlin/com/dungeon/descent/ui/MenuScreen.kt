@@ -88,6 +88,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             ActionButton(cur.shop, { onPlace("seasonalshop") }, spoken = "Open seasonal shop, ${cur.shop}")
         }
         ActionButton("🎃 Events", { onPlace("events") }, spoken = "Seasonal events, see active and upcoming events")
+        ActionButton("🗼 The Spire", { onPlace("spire") }, spoken = "The Spire: 1800 floors, your best floor is saved")
         ActionButton("👑 Boss Rush", { onPlace("bossrush") }, spoken = "Boss Rush: nine bosses back to back for Mystery Coins")
         ActionButton("🔥 Challenges", { onPlace("challenges") }, spoken = "Challenges: the Gauntlet, the Daily Dungeon and the Weekly Ladder")
         ActionButton("📋 Bounty Board", { onPlace("bounty") }, spoken = "Bounty Board: daily bounties for gold and trophies")

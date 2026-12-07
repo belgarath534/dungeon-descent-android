@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                                 "codex" -> com.dungeon.descent.ui.CodexScreen(game, back)
                                 "character" -> com.dungeon.descent.ui.CharacterScreen(game, back)
                                 "events" -> com.dungeon.descent.ui.EventsScreen(back)
+                                "spire" -> com.dungeon.descent.ui.SpireScreen(game, back) { screen = Screen.Endless; Speech.announce("The Spire Beyond. Choose the Spire Beyond to climb past floor 1800.", 0.6) }
                                 "bossrush" -> com.dungeon.descent.ui.BossRushScreen(game, back)
                                 "bounty" -> com.dungeon.descent.ui.BountyBoardScreen(game, back)
                                 "battlepass" -> com.dungeon.descent.ui.BattlePassScreen(game, back)
