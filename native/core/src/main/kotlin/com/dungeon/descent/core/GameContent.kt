@@ -54,6 +54,8 @@ class GameContent private constructor(val raw: JsonObject) {
 
     val dailyQuests: List<DailyQuest> by lazy { json.decodeFromJsonElement(raw.getValue("dailyQuests")) }
     val achievements: List<Achievement> by lazy { json.decodeFromJsonElement(raw.getValue("achievements")) }
+    val raidPool: List<Raid.Foe> by lazy { json.decodeFromJsonElement(raw.getValue("raidPool")) }
+    val raidBoss: Raid.Foe by lazy { json.decodeFromJsonElement(raw.getValue("raidBoss")) }
 
     val dungeonNames: Set<String> get() = dungeons.keys
 

@@ -235,8 +235,35 @@ object CoinShop {
 }
 
 /** The raid save's own Mystery Coin count ("dd_raid"). */
+/** The raid save ("dd_raid"): today's win, raids won, coins and gold. */
 object RaidSave {
     fun coins(store: GameStore): Int = CoinShop.readObject(store, "dd_raid")["mysteryCoins"].asNumber()?.toInt() ?: 0
+
+    /** "2026-1-5": the web version's unpadded local date. */
+    fun todayKey(now: Long = System.currentTimeMillis(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val d = java.time.Instant.ofEpochMilli(now).atZone(zone)
+        return "${d.year}-${d.monthValue}-${d.dayOfMonth}"
+    }
+
+    fun doneToday(store: GameStore, now: Long = System.currentTimeMillis(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean =
+        CoinShop.readObject(store, "dd_raid")["completedDate"].asString() == todayKey(now, zone)
+
+    fun totalWon(store: GameStore): Int = CoinShop.readObject(store, "dd_raid")["totalRaidsWon"].asNumber()?.toInt() ?: 0
+
+    /**
+     * raidVictory: records the win and returns the raid tier, which is also
+     * the Mystery Coins earned.
+     */
+    fun recordWin(store: GameStore, gold: Int, now: Long = System.currentTimeMillis(), zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Int {
+        val d = CoinShop.readObject(store, "dd_raid").toMutableMap()
+        d["completedDate"] = kotlinx.serialization.json.JsonPrimitive(todayKey(now, zone))
+        val won = totalWon(store) + 1
+        d["totalRaidsWon"] = numJson(won.toDouble())
+        val tier = if (won >= 5) 3 else if (won >= 3) 2 else 1
+        d["totalGold"] = numJson((d["totalGold"].asNumber() ?: 0.0) + gold)
+        store.setItem("dd_raid", JsonObject(d).toString())
+        return tier
+    }
 
     fun syncCoins(store: GameStore, total: Int) {
         val d = CoinShop.readObject(store, "dd_raid") + ("mysteryCoins" to numJson(total.toDouble()))
