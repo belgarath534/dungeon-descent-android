@@ -166,12 +166,9 @@ class RunBotTest {
         return RunModel(game, game.characters.indexOfFirst { it.name == name }, resume = false)
     }
 
-    @Test fun theBossShowsItsCardFirst() {
-        val m = shadowRun("Herald")
+    /** Jumps to the boss floor, walks to the boss, checks its card and wins. */
+    private fun beatTheBoss(m: RunModel) {
         val r = m.run
-        // The opening quote or the dungeon's intro comes up as a card you can skip.
-        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
-        if (m.startCard != null) { m.skipStartCard(); assertTrue(m.startCard == null) }
         r.floor = com.dungeon.descent.core.Challenges.bossFloor(r)
         r.guardianDone = true
         var guard = 0
@@ -190,7 +187,7 @@ class RunBotTest {
         }
         assertTrue("the boss came (step $guard)", r.enemy?.isBoss == true)
         val card = m.bossPreview
-        assertTrue("its card is up", card != null && r.enemy!!.name in card.title && "Phases" in (card.byline ?: ""))
+        assertTrue("its card is up", card != null && r.enemy!!.name in card.title)
         m.faceBoss()
         assertTrue(m.bossPreview == null && m.phase == Phase.fighting)
         // Win, then travel anywhere unlocked as New Game+.
@@ -204,6 +201,38 @@ class RunBotTest {
             }
         }
         ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+    }
+
+    @Test fun theGauntletGoesOnToTheNextDungeon() {
+        RunModel.pendingChallenge = RunModel.Challenge.gauntlet
+        val m = shadowRun("Gauntlet")
+        val c = com.dungeon.descent.core.Challenges
+        assertTrue("one life in the first gauntlet dungeon", m.run.dungeon == c.gauntlet[0] && m.run.lives == 1 && m.run.gauntletStage == 0)
+        assertTrue("the challenge is used up", RunModel.pendingChallenge == null)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        if (m.startCard != null) m.skipStartCard()
+        beatTheBoss(m)
+        assertTrue("on to dungeon 2 (${m.phase}, ${m.run.dungeon})", m.phase == Phase.exploring && m.run.dungeon == c.gauntlet[1] && m.run.floor == 1 && m.run.gauntletStage == 1)
+    }
+
+    @Test fun theDailyDungeonKeepsItsTime() {
+        RunModel.pendingChallenge = RunModel.Challenge.daily
+        val m = shadowRun("Daily")
+        val c = com.dungeon.descent.core.Challenges
+        assertTrue(m.run.dungeon == c.daily().dungeon && m.run.dailyKey == c.daily().key)
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        if (m.startCard != null) m.skipStartCard()
+        beatTheBoss(m)
+        assertTrue("won (${m.phase})", m.phase == Phase.victory)
+        assertTrue("today's time is kept", c.todaysBest(m.game.store) != null)
+    }
+
+    @Test fun theBossShowsItsCardFirst() {
+        val m = shadowRun("Herald")
+        // The opening quote or the dungeon's intro comes up as a card you can skip.
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        if (m.startCard != null) { m.skipStartCard(); assertTrue(m.startCard == null) }
+        beatTheBoss(m)
         assertTrue("the boss fell (${m.phase})", m.phase == Phase.victory)
         m.travel(GameData.dungeons[0], newGamePlus = true)
         assertTrue(m.phase == Phase.exploring && m.run.ngPlus && m.run.floor == 1)

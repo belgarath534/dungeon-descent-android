@@ -113,6 +113,41 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             r.floor = 1
             r.floorRoomsNeeded = Rooms.roomsNeeded(1, r.difficulty, dice = dice)
         }
+        // Challenges run in their own dungeon without moving the character there.
+        pendingChallenge?.let { c ->
+            pendingChallenge = null
+            // Endless has no boss, so a Challenge could never end: it runs on Wanderer.
+            if (r.difficulty == Difficulty.ENDLESS) {
+                r.difficulty = Difficulty.WANDERER
+                r.lives = Difficulty.WANDERER.lives
+                r.maxLives = r.lives
+            }
+            if (r.floor != 1) {
+                r.floor = 1
+                r.floorRoomsNeeded = Rooms.roomsNeeded(1, r.difficulty, dice = dice)
+            }
+            when (c) {
+                Challenge.gauntlet -> {
+                    r.dungeon = Challenges.gauntlet[0]
+                    r.gauntletStage = 0
+                    r.lives = 1; r.maxLives = 1
+                }
+                Challenge.daily -> {
+                    val daily = Challenges.daily()
+                    r.dungeon = daily.dungeon
+                    r.dailyMods = daily.mods.map { it.id }
+                    r.dailyKey = daily.key
+                    r.dailyStart = System.currentTimeMillis() / 1000.0
+                }
+                Challenge.weekly -> {
+                    val week = Challenges.weekly()
+                    r.dungeon = week.dungeon
+                    r.dailyMods = week.mods.map { it.id }
+                    r.weeklyKey = week.key
+                    r.lives = 1; r.maxLives = 1
+                }
+            }
+        }
         // Saved items first: loading them replaces the bag.
         game.globalInventory.loadInto(r)
         r.applyStartBonuses(game.wallet)
@@ -1100,11 +1135,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun runOver(killedBy: String, spoken: String) {
         val r = run
         medusaStillLooking(r)
-        r.weeklyKey?.let { key ->
-            val score = Challenges.weeklyScore(r.floor, r.kills, false)
-            val best = Challenges.recordWeekly(score, key, game.store)
-            add("📆 Weekly Ladder score: $score." + if (best) " Your best this week!" else " Your best this week is ${Challenges.weeklyBest(game.store)}.")
-        }
+        weeklyDone(r, cleared = false)
         var penalty = ""
         if (!isChallenge) {
             val lost = DeathPenalty.apply(r, game.wallet)
@@ -1145,6 +1176,9 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun victory(spoken: String) {
         val r = run
         medusaStillLooking(r)
+        r.gauntletStage?.let { stage ->
+            if (stage + 1 < Challenges.gauntlet.size) { gauntletNext(stage + 1, spoken); return }
+        }
         phase = Phase.victory
         if (Spirits.awake(r)?.let { it.rarity != "starter" } == true) quest(r, "rarespirit")
         achievements.record(GameEvent.RunWon(r, r.diedThisRun, System.currentTimeMillis() / 1000.0 - r.startedAt))
@@ -1183,6 +1217,12 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         game.clearRun(characterIndex)
         DailyChallenge.complete(r, game.store)?.let { add("⚡ Daily Challenge complete: ${it.name}! You earned 1 Mystery Coin.") }
+        challengeDone()?.let { line ->
+            add(line)
+            bump()
+            Speech.announce("$spoken $line Return to the menu when you're ready.", 0.6)
+            return
+        }
         val next = game.unlockedDungeons().lastOrNull() ?: ""
         val unlock = if (next != r.dungeon && next.isNotEmpty()) " $next is unlocked." else ""
         bump()
@@ -3020,7 +3060,77 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (log.size > 200) log.removeAt(log.size - 1)
     }
 
+    // MARK: Challenges
+
+    /** The Gauntlet: the next dungeon at once, same character, HP as it is. */
+    private fun gauntletNext(stage: Int, spoken: String) {
+        val r = run
+        val d = dice
+        achievements.record(GameEvent.RunWon(r, r.diedThisRun, System.currentTimeMillis() / 1000.0 - r.startedAt))
+        game.recordFirstClear(r)
+        val next = Challenges.gauntlet[stage]
+        r.gauntletStage = stage
+        r.dungeon = next
+        r.weather = Weather.roll(next, d)
+        r.floor = 1
+        r.roomsOnFloor = 0
+        r.floorRoomsNeeded = RunModifiers.rooms(Rooms.roomsNeeded(1, r.difficulty, dice = d), r)
+        r.upcomingRooms = emptyList()
+        r.guardianDone = false
+        r.enemy = null
+        r.foes = emptyList()
+        r.inCombat = false
+        r.hpAtFloorStart = r.hp
+        r.floorStats = FloorStats(goldStart = r.gold)
+        Encounters.planFloor(r, d)
+        r.roomGraph = if (threeD) RoomGraph.generate(r.floorRoomsNeeded, d) else null
+        shop = emptyList()
+        roomTitle = Rooms.floorName(1, next)
+        roomText = ""
+        val left = Challenges.gauntlet.size - stage
+        add("⚔ Dungeon $stage of ${Challenges.gauntlet.size} cleared! Entering $next. HP carries over.")
+        if (r.roomGraph != null) Spatial.descent()
+        finish(Phase.exploring, "$spoken Dungeon $stage cleared! Entering $next. $left ${if (left == 1) "dungeon remains" else "dungeons remain"}. HP ${r.hp} of ${r.maxHp} carries over.")
+    }
+
+    /** The end of a Challenge: the Gauntlet's crown, the ladder's score or the Daily Dungeon's time. */
+    private fun challengeDone(): String? {
+        val r = run
+        if (r.gauntletStage != null) {
+            achievements.trackGlobal("gauntletClears")
+            achievements.award("gauntlet_champion")
+            game.store.setItem("dd_gauntlet_best", System.currentTimeMillis().toString())
+            return "THE GAUNTLET IS COMPLETE! All ${Challenges.gauntlet.size} dungeons cleared. You are the Gauntlet Champion. Title unlocked: Gauntlet Champion."
+        }
+        if (r.weeklyKey != null) return weeklyDone(r, cleared = true)
+        r.dailyKey?.let { key ->
+            val time = Challenges.time(System.currentTimeMillis() / 1000.0 - r.dailyStart)
+            if (game.store.getItem(key) != null) return "Daily Dungeon cleared again in $time. Your first time today stands."
+            game.store.setItem(key, time)
+            achievements.trackGlobal("dailyDungeonClears")
+            achievements.award("ach-daily-dungeon")
+            return "Daily Dungeon complete! Time: $time. Come back tomorrow for a new challenge."
+        }
+        return null
+    }
+
+    /** The Weekly Ladder's score, kept if it's your best this week. The online ladder comes with the online work. */
+    private fun weeklyDone(r: Run, cleared: Boolean): String? {
+        val key = r.weeklyKey ?: return null
+        val score = Challenges.weeklyScore(r.floor, r.kills, cleared)
+        val best = Challenges.recordWeekly(score, key, game.store)
+        game.pass(BattlePass.Event.WeeklyLadderRun)
+        val msg = "📆 Weekly Ladder score: $score." + if (best) " Your best this week!" else " Your best this week is ${Challenges.weeklyBest(game.store)}."
+        add(msg)
+        return msg
+    }
+
+    /** The Challenges (ChallengesView): the next run started is one of these. */
+    enum class Challenge { gauntlet, daily, weekly }
+
     companion object {
+        /** Set by the Challenges screen just before it opens the dungeon. */
+        var pendingChallenge: Challenge? = null
         private const val ECHO_GAP = 750L
         private const val CONDUCTOR_MET = "swift_conductor_met"
         private const val CONDUCTOR_PAGES = "swift_conductor_pages"

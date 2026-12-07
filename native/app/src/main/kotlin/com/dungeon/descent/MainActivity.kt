@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
                                 "codex" -> com.dungeon.descent.ui.CodexScreen(game, back)
                                 "character" -> com.dungeon.descent.ui.CharacterScreen(game, back)
                                 "events" -> com.dungeon.descent.ui.EventsScreen(back)
+                                "challenges" -> com.dungeon.descent.ui.ChallengesScreen(game, back) { i -> screen = Screen.Dungeon(i, false) }
                                 "seasonalshop" -> com.dungeon.descent.ui.SeasonalShopScreen(game, back)
                                 "advent" -> com.dungeon.descent.ui.AdventScreen(game, back)
                                 "chronicles" -> com.dungeon.descent.ui.ChroniclesScreen(game, back)
