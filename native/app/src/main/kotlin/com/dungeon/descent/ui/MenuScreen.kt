@@ -121,6 +121,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("🏰 Community Dungeons", { onPlace("community") }, spoken = "Community Dungeons, play dungeons other players built or build your own")
         ActionButton("🤝 Co-op Dungeon", { onPlace("coop") }, spoken = "Co-op Dungeon, fight through ten floors or a raid boss with up to four friends")
         ActionButton("⚔️ PVP Arena", { onPlace("pvp") }, spoken = "PVP Arena, fight another player with a room code")
+        ActionButton("🛡 Guilds", { onPlace("guilds") }, spoken = "Guilds, up to 20 players with their own chat and a weekly Guild Boss")
         ActionButton("🐉 World Boss", { onPlace("worldboss") }, spoken = "Daily World Boss, one boss a day that every player fights together")
         ActionButton("🏆 Tournament", { onPlace("tournament") }, spoken = "Tournament, compete against other players for the highest score")
         ActionButton("⚔️ Daily Raid", { onPlace("raid") }, spoken = "Daily Raid: survive five waves of enemies for Mystery Coins, once a day")

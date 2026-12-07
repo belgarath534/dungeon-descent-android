@@ -38,10 +38,10 @@ import kotlinx.serialization.json.doubleOrNull
 
 /** A menu place: a scrolling page with its title and a way back at the top. */
 @Composable
-fun Place(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun Place(title: String, back: () -> Unit, backSpoken: String = "Back to the main menu", content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Heading(title, big = true)
-        ActionButton("← Back", back, spoken = "Back to the main menu")
+        ActionButton("← Back", back, spoken = backSpoken)
         content()
     }
 }

@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
                                 "pvp" -> com.dungeon.descent.ui.PvPScreen(game, back)
                                 "account" -> com.dungeon.descent.ui.AccountScreen(game, back)
                                 "worldboss" -> com.dungeon.descent.ui.WorldBossScreen(game, back)
+                                "guilds" -> com.dungeon.descent.ui.GuildsScreen(game, back)
                                 "tournament" -> com.dungeon.descent.ui.TournamentScreen(game, back)
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->

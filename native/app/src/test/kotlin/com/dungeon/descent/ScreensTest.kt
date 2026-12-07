@@ -761,6 +761,40 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Begin Hide and Seek alone").performScrollTo().assertExists()
     }
 
+    @Test fun startingAGuildAndTalkingInIt() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        game.guilds = MemoryGuilds()
+        GuildStore.reset()
+        GuildStore.uid = { "me" }
+        game.store.setItem("dd_ugc_terms_ok", "1")
+        rule.runOnUiThread { game.create(com.dungeon.descent.core.PlayerCharacter.create("Aria", "Warrior", "Human", "Blacksmith",
+            com.dungeon.descent.core.GameData.dungeons[0], com.dungeon.descent.core.Difficulty.WANDERER)) }
+        rule.onNodeWithContentDescription("Guilds, up to 20 players", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Guilds home")
+        rule.onNodeWithContentDescription("Create a guild and lead it").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Create a guild")
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("Iron Wolves")
+        rule.onNodeWithContentDescription("Create guild").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Guild chat, talk to your guild").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Guild chat")
+        rule.onNode(hasSetTextAction()).performTextInput("Hello, wolves")
+        rule.onNodeWithContentDescription("Send message").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("said Hello, wolves", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Back to your guild").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Guild Boss, this week's boss", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Guild boss")
+        rule.onNodeWithContentDescription("Strike ", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Strike log")).performScrollTo().assertExists()
+        org.junit.Assert.assertEquals(1, GuildStore.hits.size)
+        rule.onNodeWithContentDescription("Back to your guild").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Manage guild", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Manage guild")
+        rule.onNodeWithContentDescription("Disband", substring = true).performScrollTo().performClick()
+        rule.onNode(androidx.compose.ui.test.hasText("Disband") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        rule.onNodeWithContentDescription("Find a guild to join").performScrollTo().assertExists()
+        GuildStore.reset()
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")
