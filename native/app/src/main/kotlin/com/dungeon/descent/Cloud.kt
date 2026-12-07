@@ -16,9 +16,13 @@ typealias Doc = Pair<String, Map<String, Any?>>
 interface CloudStore {
     /** Null when it can't be reached. */
     fun query(collection: String, orderBy: String? = null, descending: Boolean = true, limit: Long? = null,
-              whereIn: Pair<String, List<String>>? = null, done: (List<Doc>?) -> Unit)
+              whereIn: Pair<String, List<Any>>? = null, done: (List<Doc>?) -> Unit)
     /** The new document's id, or null when it failed. */
     fun add(collection: String, fields: Map<String, Any?>, done: (String?) -> Unit = {})
+    /** Changes some fields of one document; false when it failed. */
+    fun update(collection: String, id: String, fields: Map<String, Any?>, done: (Boolean) -> Unit = {})
+    /** Adds one to a number field (FieldValue.increment). */
+    fun increment(collection: String, id: String, field: String)
 }
 
 class FirestoreCloud(private val game: GameModel) : CloudStore {
@@ -27,7 +31,7 @@ class FirestoreCloud(private val game: GameModel) : CloudStore {
     }
 
     override fun query(collection: String, orderBy: String?, descending: Boolean, limit: Long?,
-                       whereIn: Pair<String, List<String>>?, done: (List<Doc>?) -> Unit) {
+                       whereIn: Pair<String, List<Any>>?, done: (List<Doc>?) -> Unit) {
         var q: Query = db?.collection(collection) ?: run { done(null); return }
         if (whereIn != null) q = q.whereIn(FieldPath.of(whereIn.first), whereIn.second)
         if (orderBy != null) q = q.orderBy(orderBy, if (descending) Query.Direction.DESCENDING else Query.Direction.ASCENDING)
@@ -39,6 +43,15 @@ class FirestoreCloud(private val game: GameModel) : CloudStore {
     override fun add(collection: String, fields: Map<String, Any?>, done: (String?) -> Unit) {
         val c = db?.collection(collection) ?: run { done(null); return }
         c.add(fields).addOnSuccessListener { done(it.id) }.addOnFailureListener { done(null) }
+    }
+
+    override fun update(collection: String, id: String, fields: Map<String, Any?>, done: (Boolean) -> Unit) {
+        val c = db?.collection(collection) ?: run { done(false); return }
+        c.document(id).update(fields).addOnCompleteListener { done(it.isSuccessful) }
+    }
+
+    override fun increment(collection: String, id: String, field: String) {
+        db?.collection(collection)?.document(id)?.update(field, com.google.firebase.firestore.FieldValue.increment(1))
     }
 }
 

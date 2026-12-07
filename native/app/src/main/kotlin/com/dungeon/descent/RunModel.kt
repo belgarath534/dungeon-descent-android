@@ -72,6 +72,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         ?: PlayerCharacter.create("Wanderer", "Warrior", "Human", "Blacksmith", GameData.dungeons[0], Difficulty.WANDERER)
 
     init {
+        // loadCommunityEnemies: the shared pool, refreshed every five minutes.
+        CommunityEnemyStore.load(game)
         val saved = if (resume) game.savedRun(characterIndex) else null
         if (saved != null) {
             // 12.5: shared gear that grew while this run waited comes along.
@@ -120,8 +122,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             r.floor = 1
             r.floorRoomsNeeded = Rooms.roomsNeeded(1, r.difficulty, dice = dice)
         }
+        // 12.1: a community dungeon, played like a Challenge.
+        val community = pendingCommunity
+        pendingCommunity = null
         // Challenges run in their own dungeon without moving the character there.
-        pendingChallenge?.let { c ->
+        (pendingChallenge ?: if (community != null) Challenge.community else null)?.let { c ->
             pendingChallenge = null
             // Endless has no boss, so a Challenge could never end: it runs on Wanderer.
             if (r.difficulty == Difficulty.ENDLESS) {
@@ -152,6 +157,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                     r.dailyMods = week.mods.map { it.id }
                     r.weeklyKey = week.key
                     r.lives = 1; r.maxLives = 1
+                }
+                Challenge.community -> community?.let {
+                    CommunityDungeons.start(r, it)
+                    CommunityDungeonStore.played(game, it.id)
                 }
             }
         }
@@ -191,6 +200,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Weather.start(r, dice)
         ClassTraits.shapeWeather(r)
         RunModifiers.start(r, game.store, game.wallet, dice)
+        // A community dungeon's rule is always its modifier.
+        r.communityDungeon?.rule?.let { RunModifiers.force(r, it, game.wallet) }
         Multiclass.start(r, ch)
         Skills.start(r, dice)
         Skills.offerRepick(r, dice)
@@ -3078,8 +3089,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     // MARK: Bounties
 
-    private fun bountyKill(e: Enemy, r: Run) = bounty(Bounties.Event.Kill(e.name, e.isElite, e.isBoss, r.dungeon))
-
+    private fun bountyKill(e: Enemy, r: Run): String {
+        CommunityEnemies.id(e)?.let { CommunityEnemyStore.killed(game, it) }
+        return bounty(Bounties.Event.Kill(e.name, e.isElite, e.isBoss, r.dungeon))
+    }
     /** Counts toward the active bounty; pays it out when done. */
     private fun bounty(ev: Bounties.Event): String {
         val done = Bounties.record(ev, game.store)
@@ -3128,6 +3141,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** The end of a Challenge: the Gauntlet's crown, the ladder's score or the Daily Dungeon's time. */
     private fun challengeDone(): String? {
         val r = run
+        r.communityDungeon?.let { cd ->
+            CommunityDungeonStore.cleared(game, cd.id)
+            return "${cd.name} is conquered! ${cd.creator} built it; you beat it. Give it a like in Community Dungeons if you enjoyed it."
+        }
         if (r.gauntletStage != null) {
             achievements.trackGlobal("gauntletClears")
             achievements.award("gauntlet_champion")
@@ -3158,11 +3175,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     /** The Challenges (ChallengesView): the next run started is one of these. */
-    enum class Challenge { gauntlet, daily, weekly }
+    enum class Challenge { gauntlet, daily, weekly, community }
 
     companion object {
         /** Set by the Challenges screen just before it opens the dungeon. */
         var pendingChallenge: Challenge? = null
+        /** Set by Community Dungeons just before it opens the dungeon. */
+        var pendingCommunity: CommunityDungeons.Dungeon? = null
         private const val ECHO_GAP = 750L
         private const val CONDUCTOR_MET = "swift_conductor_met"
         private const val CONDUCTOR_PAGES = "swift_conductor_pages"

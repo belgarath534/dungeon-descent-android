@@ -22,6 +22,10 @@ interface LiveTree {
     fun observe(path: String, onValue: (Any?) -> Unit): () -> Unit
     /** Removed when this app loses its connection (presence). */
     fun removeOnDisconnect(path: String) {}
+    /** The children of [path] whose [child] equals [value], by key; null when it couldn't be read. */
+    fun query(path: String, child: String, value: String, done: (Map<String, Any?>?) -> Unit)
+    /** Adds one to the number at [path], as a transaction. */
+    fun increment(path: String)
 }
 
 /** The real one: Firebase, answering on the main thread. */
@@ -55,6 +59,27 @@ class FirebaseTree(private val game: GameModel) : LiveTree {
     }
 
     override fun removeOnDisconnect(path: String) { ref(path)?.onDisconnect()?.removeValue() }
+
+    override fun query(path: String, child: String, value: String, done: (Map<String, Any?>?) -> Unit) {
+        val r = ref(path) ?: return done(null)
+        r.orderByChild(child).equalTo(value).addListenerForSingleValueEvent(object : ValueEventListener {
+            override fun onDataChange(snap: DataSnapshot) {
+                val out = snap.children.associate { (it.key ?: "") to it.value }
+                main.post { done(out) }
+            }
+            override fun onCancelled(error: DatabaseError) { main.post { done(null) } }
+        })
+    }
+
+    override fun increment(path: String) {
+        ref(path)?.runTransaction(object : com.google.firebase.database.Transaction.Handler {
+            override fun doTransaction(data: com.google.firebase.database.MutableData): com.google.firebase.database.Transaction.Result {
+                data.value = ((data.value as? Number)?.toLong() ?: 0L) + 1
+                return com.google.firebase.database.Transaction.success(data)
+            }
+            override fun onComplete(error: DatabaseError?, committed: Boolean, snap: DataSnapshot?) {}
+        })
+    }
 }
 
 /** The database's values, read the way Firebase gives them (Long numbers, maps, lists). */

@@ -118,6 +118,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("⛏ The Mine", { onPlace("mine") }, spoken = "The Mine: dig for gold, diamonds and gun parts, and surface to keep them")
         ActionButton("🕯️ Hide and Seek", { onPlace("hideseek") }, spoken = "Hide and Seek: find the way out before the Darkness Swallower finds you. Use headphones")
         if (game.store.getItem("dd_command_center") != "off") ActionButton("⌨️ Command Center", { onPlace("commandcenter") }, spoken = "Command Center: type or speak commands to control the game")
+        ActionButton("🏰 Community Dungeons", { onPlace("community") }, spoken = "Community Dungeons, play dungeons other players built or build your own")
         ActionButton("⚔️ PVP Arena", { onPlace("pvp") }, spoken = "PVP Arena, fight another player with a room code")
         ActionButton("🐉 World Boss", { onPlace("worldboss") }, spoken = "Daily World Boss, one boss a day that every player fights together")
         ActionButton("🏆 Tournament", { onPlace("tournament") }, spoken = "Tournament, compete against other players for the highest score")

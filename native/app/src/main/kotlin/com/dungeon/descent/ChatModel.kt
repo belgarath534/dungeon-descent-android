@@ -86,7 +86,7 @@ class GlobalChat(private val store: GameStore, private val backend: ChatBackend)
         return null
     }
 
-    private fun list(key: String): List<String> = try {
+    fun list(key: String): List<String> = try {
         store.getItem(key)?.let { Json.parseToJsonElement(it).jsonArray.map { e -> e.jsonPrimitive.content } } ?: emptyList()
     } catch (_: Exception) { emptyList() }
 
@@ -111,7 +111,7 @@ class GlobalChat(private val store: GameStore, private val backend: ChatBackend)
 
     val blockedCount get() = list("dd_blocked_players").size
 
-    private fun hide(id: String) {
+    fun hide(id: String) {
         val l = list("dd_hidden_content")
         if (id !in l) setList("dd_hidden_content", (l + id).takeLast(500))
     }

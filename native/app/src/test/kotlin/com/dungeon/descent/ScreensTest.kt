@@ -526,7 +526,7 @@ class ScreensTest {
     private class MemoryCloud : CloudStore {
         val lists = mutableMapOf<String, MutableList<Doc>>()
         override fun query(collection: String, orderBy: String?, descending: Boolean, limit: Long?,
-                           whereIn: Pair<String, List<String>>?, done: (List<Doc>?) -> Unit) {
+                           whereIn: Pair<String, List<Any>>?, done: (List<Doc>?) -> Unit) {
             var l: List<Doc> = lists[collection].orEmpty()
             if (whereIn != null) l = l.filter { it.second[whereIn.first] in whereIn.second }
             if (orderBy != null) l = l.sortedByDescending { (it.second[orderBy] as? Number)?.toDouble() ?: 0.0 }
@@ -536,6 +536,16 @@ class ScreensTest {
             val id = "doc${lists.values.sumOf { it.size } + 1}"
             lists.getOrPut(collection) { mutableListOf() } += id to fields
             done(id)
+        }
+        override fun update(collection: String, id: String, fields: Map<String, Any?>, done: (Boolean) -> Unit) {
+            val l = lists[collection] ?: return done(false)
+            val i = l.indexOfFirst { it.first == id }.takeIf { it >= 0 } ?: return done(false)
+            l[i] = id to (l[i].second + fields)
+            done(true)
+        }
+        override fun increment(collection: String, id: String, field: String) {
+            val n = ((lists[collection]?.firstOrNull { it.first == id }?.second?.get(field) as? Number)?.toLong() ?: 0) + 1
+            update(collection, id, mapOf(field to n))
         }
     }
 
@@ -625,6 +635,49 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue("leaving mid-battle tells the other player", them.stage == PvPArena.Stage.over)
+    }
+
+    @Test fun buildingAndPlayingACommunityDungeon() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val tree = MemoryTree()
+        val cloud = MemoryCloud()
+        game.tree = tree
+        game.cloud = cloud
+        CommunityEnemyStore.reset()
+        CommunityDungeonStore.reset(game.context)
+        cloud.add(CommunityEnemyStore.collection, mapOf("name" to "Gloomfang", "desc" to "A wolf of shadow", "type" to "common", "dungeon" to "all",
+            "creator" to "Wren", "icon" to "🐺", "hp" to 30L, "atk" to 6L, "def" to 2L, "approved" to true))
+        rule.runOnUiThread { game.create(com.dungeon.descent.core.PlayerCharacter.create("Aria", "Warrior", "Human", "Blacksmith",
+            com.dungeon.descent.core.GameData.dungeons[0], com.dungeon.descent.core.Difficulty.WANDERER)) }
+        rule.onNodeWithContentDescription("Community Dungeons", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Community browse")
+        rule.onNodeWithText("No community dungeons yet", substring = true).assertExists()
+
+        rule.onNodeWithText("Create").performClick()
+        assertEveryButtonIsLabelled("Community create")
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Dungeon name", substring = true)).performTextInput("Wolf Den")
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Description", substring = true)).performTextInput("Mind the teeth")
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Your name as the creator")).performTextInput("Leo")
+        rule.onNodeWithContentDescription("Publish dungeon").performScrollTo().performClick()
+        rule.onNodeWithText("Choose at least one enemy to roam your dungeon.").performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("🐺 Gloomfang — by Wren", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("🐺 Gloomfang as the boss", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Publish dungeon").performScrollTo().performClick()
+        rule.onNodeWithText("I agree").performClick()
+        val id = (tree.get("pvp_rooms") as Map<*, *>).keys.single() as String
+        assertTrue(id.startsWith("cdun_"))
+
+        // Browse: it's listed; like it once, then enter it.
+        rule.onNodeWithContentDescription("Wolf Den, by Leo", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Boss: 🐺 Gloomfang").performScrollTo().assertExists()
+        rule.onNodeWithText("You built this one", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Like Wolf Den").performScrollTo().performClick()
+        assertTrue(tree.get("pvp_rooms/$id/likes") == 1L)
+        rule.onNodeWithContentDescription("Enter Wolf Den", substring = true).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue("a play is counted", tree.get("pvp_rooms/$id/plays") == 1L)
+        val run = game.savedRun(0)
+        assertTrue("the run is in the community dungeon: ${run?.communityDungeon}", run?.communityDungeon?.id == id)
     }
 
     @Test fun theSiegeBegins() {

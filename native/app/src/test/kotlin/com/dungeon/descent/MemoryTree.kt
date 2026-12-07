@@ -63,6 +63,15 @@ class MemoryTree : LiveTree {
         for ((k, v) in values) put("$path/$k", v)
         tell()
     }
+    override fun query(path: String, child: String, value: String, done: (Map<String, Any?>?) -> Unit) {
+        if (!reachable) return done(null)
+        done((get(path) as? Map<*, *>).orEmpty().filter { (it.value as? Map<*, *>)?.get(child) == value }.mapKeys { it.key.toString() })
+    }
+    override fun increment(path: String) {
+        if (!reachable) return
+        put(path, ((get(path) as? Number)?.toLong() ?: 0L) + 1)
+        tell()
+    }
     override fun observe(path: String, onValue: (Any?) -> Unit): () -> Unit {
         val w = Watch(path, onValue)
         watches += w
