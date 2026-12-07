@@ -118,6 +118,8 @@ class MainActivity : ComponentActivity() {
                                 "codex" -> com.dungeon.descent.ui.CodexScreen(game, back)
                                 "character" -> com.dungeon.descent.ui.CharacterScreen(game, back)
                                 "events" -> com.dungeon.descent.ui.EventsScreen(back)
+                                "arcane" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = false)
+                                "spellbook" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = true)
                                 "sanctum" -> com.dungeon.descent.ui.SanctumScreen(game, back)
                                 "shadowrealm" -> com.dungeon.descent.ui.ShadowRealmScreen(game, back)
                                 "voidmode" -> com.dungeon.descent.ui.VoidModeScreen(game, back)

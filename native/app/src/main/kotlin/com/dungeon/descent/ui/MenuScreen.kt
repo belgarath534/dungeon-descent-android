@@ -99,6 +99,8 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("🧙 Character", { onPlace("character") }, spoken = "Character: reset level points, change difficulty, add a second class")
         ActionButton("📜 Quests & Achievements", { onPlace("quests") }, spoken = "Quests and achievements, and the Daily Challenge")
         ActionButton("🏛 Hall of Records", { onPlace("records") }, spoken = "Hall of Records: lifetime stats, milestone awards and legends")
+        ActionButton("✨ Arcane Shop", { onPlace("arcane") }, spoken = "Arcane Shop: buy a spell book and spell scrolls with your saved gold")
+        ActionButton("📖 Spell Book", { onPlace("spellbook") }, spoken = "Spell Book: each character's learned spells, and their order")
         ActionButton("🔮 Enchanter's Sanctum", { onPlace("sanctum") }, spoken = "The Enchanter's Sanctum: enchant your saved weapon and armor")
         ActionButton("⚒ Blacksmith", { onPlace("blacksmith") }, spoken = "Blacksmith: upgrade your saved weapon and armor, buy and sell gear")
         ActionButton("🪙 Mystery Coin Shop", { onPlace("coinshop") }, spoken = "Mystery Coin Shop: daily deals and permanent upgrades")

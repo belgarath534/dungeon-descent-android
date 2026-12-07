@@ -172,7 +172,7 @@ class ScreensTest {
         rule.onAllNodesWithText("Delete").onLast().performClick()
 
         for ((button, heading) in listOf("Bestiary" to "📖 The Bestiary", "Graveyard" to "⚰️ The Graveyard",
-            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "Void Mode:" to "🌑 Void Mode", "The Spire:" to "🗼 The Spire", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
+            "Codex" to "📚 The Codex", "Challenges:" to "🔥 Challenges", "Arcane Shop:" to "✨ Arcane Shop", "Spell Book:" to "📖 Spell Book", "Void Mode:" to "🌑 Void Mode", "The Spire:" to "🗼 The Spire", "Bounty Board:" to "📋 The Bounty Board", "Battle Pass:" to "🏆 Battle Pass", "High score" to "🏆 High Score", "Death log" to "☠ Death Log", "Help and guide" to "❓ Help & Guide", "What's new" to "What's New", "Credits" to "Credits")) {
             rule.onNodeWithContentDescription(button, substring = true).performScrollTo().performClick()
             rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText(heading)).onFirst().assertExists()
             assertEveryButtonIsLabelled(heading)
@@ -320,6 +320,21 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Staggering Blow.", substring = true).performScrollTo().performClick()
         assertTrue("enchanted", com.dungeon.descent.core.Enchantments.list(game.globalInventory.equippedWeapon!!) == listOf("staggering-blow"))
         rule.onNodeWithContentDescription("Remove Staggering Blow", substring = true).performScrollTo().assertExists()
+    }
+
+    @Test fun buyingASpellBookFromTheMenu() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        game.wallet.addGold(20000)
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Sage")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Arcane Shop:", substring = true).performScrollTo().performClick()
+        val bookEntry = com.dungeon.descent.core.Spells.shop.first { it.spellId == null }
+        rule.onNodeWithContentDescription("${bookEntry.name}.", substring = true).performScrollTo().performClick()
+        assertTrue("the hero has a spell book", com.dungeon.descent.core.Spells.hasBook(game.characters.first { it.name == "Sage" }))
+        rule.onNodeWithContentDescription("Open Spell Book", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("📖 Spell Book")).assertExists()
+        assertEveryButtonIsLabelled("Menu spell book")
     }
 
     @Test fun forgingASpiritInTheBestiary() {
