@@ -565,6 +565,38 @@ class ScreensTest {
         rule.onAllNodesWithText("🕯 Gifts at Your Graves").assertCountEquals(0)
     }
 
+    @Test fun theWorldBossTheTournamentAndTheAccount() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val cloud = MemoryCloud()
+        game.cloud = cloud
+        val day = com.dungeon.descent.core.WorldBoss.day()
+        cloud.add("tournament/${day.season}/scores", mapOf("uid" to "u1", "email" to "Slayer", "score" to 1234L))
+        rule.onNodeWithContentDescription("Daily World Boss", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("World Boss")
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText(day.boss.name)).assertExists()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("🏆 Today's Top Damage")).performScrollTo().assertExists()
+        rule.onNodeWithText("1. Slayer — 1,234").performScrollTo().assertExists()
+        rule.onNodeWithText("Sign in (Settings, Account)", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Tournament, compete", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Tournament")
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Choose Your Champion")).performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Back to the main menu").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Account: sign in", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Account")
+        rule.onNodeWithText("Not signed in", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Sign in with email and password").performScrollTo().performClick()
+        rule.onNodeWithText("Please enter email and password.").performScrollTo().assertExists()
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Email address")).performTextInput("hero@example.com")
+        rule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Password")).performTextInput("abc")
+        rule.onNodeWithContentDescription("Create new account").performScrollTo().performClick()
+        rule.onNodeWithText("Password must be at least 6 characters.").performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Sign in with email and password").performScrollTo().performClick()
+        rule.onNodeWithText("Cloud not ready. Check your connection.").performScrollTo().assertExists()
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")

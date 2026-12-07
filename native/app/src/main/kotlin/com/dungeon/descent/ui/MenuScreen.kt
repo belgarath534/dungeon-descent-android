@@ -90,6 +90,8 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             if (com.dungeon.descent.VoidReaperLive.awake)
                 ActionButton("🌑 Face The Void Reaper", { onPlace("voidreaper") }, spoken = "Face the Void Reaper, the world boss all players fight together")
         }
+        ActionButton(if (com.dungeon.descent.Account.signedIn) "☁ Account: ${com.dungeon.descent.Account.displayName}" else "☁ Account", { onPlace("account") },
+            spoken = if (com.dungeon.descent.Account.signedIn) "Account, signed in as ${com.dungeon.descent.Account.displayName}" else "Account: sign in for leaderboards and shared World Boss damage")
         ActionButton("💬 Global Chat", { onPlace("chat") }, spoken = "Global Chat: talk with players on iPhone, Android and the web")
         // The event banner, December's Advent Calendar and the event's shop.
         val banner = com.dungeon.descent.core.Events.bannerLines()
@@ -111,6 +113,8 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("⛏ The Mine", { onPlace("mine") }, spoken = "The Mine: dig for gold, diamonds and gun parts, and surface to keep them")
         ActionButton("🕯️ Hide and Seek", { onPlace("hideseek") }, spoken = "Hide and Seek: find the way out before the Darkness Swallower finds you. Use headphones")
         if (game.store.getItem("dd_command_center") != "off") ActionButton("⌨️ Command Center", { onPlace("commandcenter") }, spoken = "Command Center: type or speak commands to control the game")
+        ActionButton("🐉 World Boss", { onPlace("worldboss") }, spoken = "Daily World Boss, one boss a day that every player fights together")
+        ActionButton("🏆 Tournament", { onPlace("tournament") }, spoken = "Tournament, compete against other players for the highest score")
         ActionButton("⚔️ Daily Raid", { onPlace("raid") }, spoken = "Daily Raid: survive five waves of enemies for Mystery Coins, once a day")
         ActionButton("👑 Boss Rush", { onPlace("bossrush") }, spoken = "Boss Rush: nine bosses back to back for Mystery Coins")
         ActionButton("🔥 Challenges", { onPlace("challenges") }, spoken = "Challenges: the Gauntlet, the Daily Dungeon and the Weekly Ladder")

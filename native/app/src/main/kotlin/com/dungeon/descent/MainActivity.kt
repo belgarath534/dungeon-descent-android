@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
         if (Online.enabled) {
             VoidReaperLive.start(game, FirebaseRecord(game, "void_reaper"))
             Cloud.start(game)
+            Account.start(game)
         }
         Sfx.apply(game.settings)
         ConductorAudio.attach(this)
@@ -138,6 +139,9 @@ class MainActivity : ComponentActivity() {
                                 "voidreaper" -> com.dungeon.descent.ui.VoidReaperScreen(game, back)
                                 "raid" -> com.dungeon.descent.ui.RaidScreen(game, back)
                                 "obituary" -> com.dungeon.descent.ui.ObituaryScreen(game, back)
+                                "account" -> com.dungeon.descent.ui.AccountScreen(game, back)
+                                "worldboss" -> com.dungeon.descent.ui.WorldBossScreen(game, back)
+                                "tournament" -> com.dungeon.descent.ui.TournamentScreen(game, back)
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->
                                     val endless = { screen = Screen.Endless; if (game.afk.isRunning) game.afk.resume() }
