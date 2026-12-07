@@ -51,6 +51,8 @@ fun AccountScreen(game: GameModel, back: () -> Unit) {
             InfoText("Leaderboard name: ${Account.displayName} · ${Account.title}", color = Gold)
             OutlinedTextField(username, { username = it.take(20) }, Modifier.fillMaxWidth(), label = { Text("Username (3–20 letters, numbers or _)") }, singleLine = true)
             ActionButton("🏷 Set Username", { Account.setUsername(username) }, spoken = "Set username")
+            ActionButton("☁ Sync Save to Cloud", { com.dungeon.descent.CloudSave.sync(game, silent = false) }, spoken = "Sync save to cloud now")
+            ActionButton("📥 Load from Cloud", { com.dungeon.descent.CloudSave.load(game) }, spoken = "Load save from cloud, replacing this device's save")
             ActionButton("🏆 Upload High Score", { Account.uploadScore() }, spoken = "Upload your high score to the global leaderboard")
             Heading("📬 Inbox")
             val list = inbox

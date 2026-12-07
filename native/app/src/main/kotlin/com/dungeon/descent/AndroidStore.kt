@@ -2,6 +2,7 @@ package com.dungeon.descent
 
 import android.os.Handler
 import android.os.Looper
+import com.dungeon.descent.core.CloudSync
 import com.dungeon.descent.core.GameStore
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -28,10 +29,26 @@ class AndroidStore(private val file: File, private val delayMs: Long = 400) : Ga
     @Synchronized override fun setItem(key: String, value: String) {
         if (values[key] == value) return
         values[key] = value
+        markDirty(listOf(key))
         schedule()
     }
-    @Synchronized override fun removeItem(key: String) { if (values.remove(key) != null) schedule() }
-    @Synchronized override fun setItems(items: Map<String, String>) { values.putAll(items); schedule() }
+    @Synchronized override fun removeItem(key: String) {
+        if (values.remove(key) == null) return
+        markDirty(listOf(key))
+        schedule()
+    }
+    @Synchronized override fun setItems(items: Map<String, String>) {
+        val changed = items.filter { values[it.key] != it.value }.keys
+        values.putAll(items)
+        markDirty(changed)
+        schedule()
+    }
+
+    /** Notes when the save last changed, for cloud sync (CloudSync). Loading a
+     *  save from the cloud sets the time back afterwards, so that isn't progress. */
+    private fun markDirty(keys: Collection<String>) {
+        if (keys.any(CloudSync::progress)) values[CloudSync.dirtyKey] = System.currentTimeMillis().toString()
+    }
 
     @Synchronized fun snapshot(): Map<String, String> = values.toMap()
 

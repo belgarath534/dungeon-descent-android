@@ -38,6 +38,8 @@ object Account {
     private val auth: FirebaseAuth? get() = game?.let { g -> Online.db(g.context)?.let { FirebaseAuth.getInstance(it.app) } }
     private val db: FirebaseFirestore? get() = game?.let { g -> Online.db(g.context)?.let { FirebaseFirestore.getInstance(it.app, "dungeon-descent") } }
 
+    init { CloudSave.report = { text, color, spoken -> if (spoken) say(text, color) else note(text, color) } }
+
     fun start(game: GameModel) {
         this.game = game
         if (listening) return
@@ -45,6 +47,7 @@ object Account {
         listening = true
         user = a.currentUser
         a.addAuthStateListener { user = it.currentUser }
+        if (user != null) CloudSave.check(game, launch = true)
     }
 
     private fun say(text: String, color: Long = 0xFFFF4444) {
@@ -87,6 +90,7 @@ object Account {
                 message = ""
                 user = u
                 Speech.announce("Signed in successfully.")
+                game?.let { CloudSave.check(it, launch = true) }
                 db?.collection("users")?.document(u.uid)?.set(mapOf("email" to (u.email ?: ""), "updatedAt" to now), SetOptions.merge())
             } else say(signInMessage(t.exception))
         }
@@ -106,6 +110,7 @@ object Account {
                 message = ""
                 user = u
                 Speech.announce("Account created! You're signed in.")
+                game?.let { CloudSave.check(it, launch = true) }
                 db?.collection("users")?.document(u.uid)?.set(mapOf("email" to (u.email ?: ""), "createdAt" to now), SetOptions.merge())
             } else say(when ((t.exception as? FirebaseAuthException)?.errorCode) {
                 "ERROR_EMAIL_ALREADY_IN_USE" -> "Email already in use. Try signing in."

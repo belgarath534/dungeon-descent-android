@@ -97,6 +97,13 @@ class MainActivity : ComponentActivity() {
                         screen = to
                         Speech.announce(spoken, 0.6)
                     }
+                    if (CloudSave.choosing) androidx.compose.material3.AlertDialog(
+                        onDismissRequest = {},
+                        title = { androidx.compose.material3.Text("Choose a save") },
+                        text = { androidx.compose.material3.Text("You played on this device and on another one since they last matched. The cloud save replaces what's on this device. Keeping this device's save uploads it over the cloud one.") },
+                        confirmButton = { androidx.compose.material3.TextButton({ CloudSave.keepCloud(game) }) { androidx.compose.material3.Text("Use the cloud save") } },
+                        dismissButton = { androidx.compose.material3.TextButton({ CloudSave.keepDevice(game) }) { androidx.compose.material3.Text("Keep this device's save") } },
+                    )
                     when (val s = screen) {
                         Screen.Menu -> {
                             current = null
@@ -220,6 +227,8 @@ class MainActivity : ComponentActivity() {
         game.afk.catchUp()
         game.afk.startTicking()
         current?.wake()
+        CloudSave.check(game, launch = false)
+        CloudSave.autoSync(game)
     }
 
     /** Leaving the app (home button, a call, the app switcher) saves the run and the store to disk. */
@@ -229,6 +238,7 @@ class MainActivity : ComponentActivity() {
         game.afk.stopTicking()
         current?.fleeDungeon()
         game.saveNow()
+        CloudSave.syncOnLeave(game)
     }
 
     override fun onNewIntent(intent: Intent) {

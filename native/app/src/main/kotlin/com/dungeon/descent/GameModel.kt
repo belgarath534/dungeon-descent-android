@@ -70,6 +70,18 @@ class GameModel(ctx: Context) {
     fun saveNow() = store.writeNow()
     fun unlockedDungeons() = roster.unlockedDungeons()
 
+    /** A save from the cloud (importWebSave on iOS): every dd_ key, then everything reloaded. */
+    fun importSave(data: Map<String, String>) {
+        store.setItems(data.filterKeys { it.startsWith("dd_") })
+        roster = CharacterRoster(store)
+        achievements.reload()
+        achievements.payOutstandingRewards()
+        refresh()
+    }
+
+    /** Where the cloud save lives (Firestore "saves"); tests use one in memory. */
+    var saveBackend: CloudSave.Backend = CloudSave.Firestore(this)
+
     /** Settings, Reset Everything (resetEverything on iOS): every save key and every setting. */
     fun resetEverything() {
         if (afkStarted) afk.forget()
