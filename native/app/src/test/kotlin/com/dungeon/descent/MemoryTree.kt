@@ -79,6 +79,12 @@ class MemoryTree : LiveTree {
         put(path, ((get(path) as? Number)?.toLong() ?: 0L) + 1)
         tell()
     }
+    override fun transact(path: String, change: (Any?) -> Any?) {
+        if (!reachable) return
+        val out = change(get(path)) ?: return
+        put(path, out)
+        tell()
+    }
     override fun observe(path: String, onValue: (Any?) -> Unit): () -> Unit {
         val w = Watch(path, onValue)
         watches += w

@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
                                             Speech.announce("Music isn't on Android yet. It's coming in a later update.", 1.0)
                                     }
                                 }
-                                "hideseek" -> com.dungeon.descent.ui.HideSeekScreen(back)
+                                "hideseek" -> com.dungeon.descent.ui.HideSeekScreen(game, back)
                                 "arcane" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = false)
                                 "spellbook" -> com.dungeon.descent.ui.MenuSpellsScreen(game, back, startWithBook = true)
                                 "sanctum" -> com.dungeon.descent.ui.SanctumScreen(game, back)

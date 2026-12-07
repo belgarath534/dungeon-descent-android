@@ -28,6 +28,8 @@ interface LiveTree {
     fun query(path: String, child: String, value: String, done: (Map<String, Any?>?) -> Unit)
     /** Adds one to the number at [path], as a transaction. */
     fun increment(path: String)
+    /** [change] gets what's at [path] now and returns its new value, or null to leave it; run again if someone else wrote first. */
+    fun transact(path: String, change: (Any?) -> Any?)
 }
 
 /** The real one: Firebase, answering on the main thread. */
@@ -82,6 +84,18 @@ class FirebaseTree(private val game: GameModel) : LiveTree {
         ref(path)?.runTransaction(object : com.google.firebase.database.Transaction.Handler {
             override fun doTransaction(data: com.google.firebase.database.MutableData): com.google.firebase.database.Transaction.Result {
                 data.value = ((data.value as? Number)?.toLong() ?: 0L) + 1
+                return com.google.firebase.database.Transaction.success(data)
+            }
+            override fun onComplete(error: DatabaseError?, committed: Boolean, snap: DataSnapshot?) {}
+        })
+    }
+
+    override fun transact(path: String, change: (Any?) -> Any?) {
+        ref(path)?.runTransaction(object : com.google.firebase.database.Transaction.Handler {
+            override fun doTransaction(data: com.google.firebase.database.MutableData): com.google.firebase.database.Transaction.Result {
+                // Nothing cached yet: send it unchanged, and Firebase runs this again with the server's copy.
+                val out = change(data.value) ?: return com.google.firebase.database.Transaction.success(data)
+                data.value = out
                 return com.google.firebase.database.Transaction.success(data)
             }
             override fun onComplete(error: DatabaseError?, committed: Boolean, snap: DataSnapshot?) {}

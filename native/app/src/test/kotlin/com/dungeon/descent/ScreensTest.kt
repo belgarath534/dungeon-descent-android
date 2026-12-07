@@ -743,6 +743,24 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Host a co-op room in", substring = true).performScrollTo().assertExists()
     }
 
+    @Test fun hideAndSeekWithFriends() {
+        val game = GameModel.get(RuntimeEnvironment.getApplication())
+        val tree = MemoryTree()
+        game.tree = tree
+        rule.onNodeWithContentDescription("Hide and Seek", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Multiplayer, up to five players together").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Hide and Seek lobby")
+        rule.onNodeWithContentDescription("Create a room and get a code to share").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Hide and Seek room")
+        rule.onNodeWithContentDescription("Room code", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Start the run").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Start the run").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Hide and Seek together")
+        rule.onNodeWithContentDescription("Move south").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Leave the run").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Begin Hide and Seek alone").performScrollTo().assertExists()
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")
