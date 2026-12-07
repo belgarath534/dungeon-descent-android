@@ -64,8 +64,10 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Challenge, the Shapeshifter's Mask and the Mountainbreaker (fight parts).
    Prestige rebirth, Daily Challenge completion, the Time Descender's victory,
    the corrupted boss prize, the Coin Shop's Endless upgrades, Mountainbreaker forging.
-4. Next: Combat and what it calls, then dungeon rooms, events, shops,
-   the rest of leveling.
-5. Then the modes: Endless, the Spire, raids, guilds, co-op, and the rest.
-6. Screens, alongside: main menu, character creation, a dungeon run and fights first.
-7. Firebase (accounts, cloud saves, chat features), Google Play Games, sound.
+   Test parity: every Swift test has a Kotlin port (566 tests, all passing),
+   including the play bots that fight with every class, race and profession.
+   Not ported on purpose: FileStore (the iPhone's save file; Android saves its
+   own way) and the one FileStore test.
+4. Next: the Android screens, built for TalkBack.
+5. Screens, alongside: main menu, character creation, a dungeon run and fights first.
+6. Firebase (accounts, cloud saves, chat features), Google Play Games, sound.
