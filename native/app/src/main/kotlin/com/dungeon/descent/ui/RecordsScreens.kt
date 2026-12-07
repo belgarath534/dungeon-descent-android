@@ -261,3 +261,50 @@ fun CodexScreen(game: GameModel, back: () -> Unit) {
         }
     }
 }
+
+/** High Score (HighScoreView.swift): your score and where it came from. The leaderboard and inbox come with the online features. */
+@Composable
+fun HighScoreScreen(game: GameModel, back: () -> Unit) {
+    val s = com.dungeon.descent.core.HighScore.load(game.store)
+    val rank = com.dungeon.descent.core.HighScore.rank(s.total)
+    val shown = com.dungeon.descent.core.HighScore.categories.filter { (s.breakdown[it.key] ?: 0) != 0 }
+    LaunchedEffect(Unit) { Speech.announce("High Score. Total: ${s.total} points. Rank: ${rank.label}. ${shown.size} score categories active.", 0.6) }
+    Place("🏆 High Score", back) {
+        InfoText("${s.total} points", color = Gold)
+        InfoText("Rank: ${rank.label}")
+        InfoText("💰 Global gold: ${game.gold}. 🏆 Trophies: ${game.achievements.trophies}.",
+            spoken = "Global gold: ${game.gold}. Trophies: ${game.achievements.trophies}.")
+        InfoText("Every kill, every achievement, every dungeon cleared earns points. This is your legacy.", color = Dim)
+        InfoText("The global leaderboard and the developer's inbox come to Android with online play.", color = Dim)
+        if (shown.isEmpty()) InfoText("Play the game to earn score points. Every action counts.")
+        for (c in shown) InfoText("${c.icon} ${c.label}: ${s.breakdown[c.key] ?: 0} points", spoken = "${c.label}: ${s.breakdown[c.key] ?: 0} points")
+    }
+}
+
+/** The Death Log (DeathLogView): every character's falls. */
+@Composable
+fun DeathLogScreen(game: GameModel, back: () -> Unit) {
+    val chars = game.characters
+    val total = chars.sumOf { it.deaths.size }
+    LaunchedEffect(Unit) {
+        Speech.announce(if (chars.isEmpty()) "No characters found." else
+            "Death Log. ${chars.size} character${if (chars.size != 1) "s" else ""}. $total total deaths.", 0.6)
+    }
+    Place("☠ Death Log", back) {
+        InfoText("Every fall. Every run. Every moment the dungeon won.", color = Dim)
+        if (chars.isEmpty()) InfoText("No characters yet.")
+        for (ch in chars) {
+            val deaths = ch.deaths
+            Heading("${ch.name}, level ${ch.persistLevel ?: 1} ${ch.cls}")
+            InfoText("☠ ${deaths.size} death${if (deaths.size != 1) "s" else ""}")
+            if (deaths.isEmpty()) InfoText("${ch.name} still lives. No deaths recorded.", color = Dim)
+            deaths.forEachIndexed { n, d ->
+                InfoText("☠ Floor ${d.floor}, ${d.killedBy}. ${d.date}\n${d.dungeon}${if (d.diff.isEmpty()) "" else " · ${d.diff}"} · Lv ${maxOf(d.level, 1)}\n" +
+                    "⚔ ${d.kills} kills · 💰 ${d.gold}g" + (if (d.bestDmg > 0) " · 💥 ${d.bestDmg} best" else "") + "\n${d.flavor}",
+                    spoken = "Death ${n + 1}. ${d.dungeon.ifEmpty { "Unknown" }}. Floor ${d.floor}. Killed by ${d.killedBy}. Level ${maxOf(d.level, 1)}. " +
+                        "${d.kills} kills. ${d.date}. ${d.flavor}")
+            }
+        }
+        if (chars.isNotEmpty()) InfoText("Total: $total death${if (total != 1) "s" else ""} across ${chars.size} characters.", color = Danger)
+    }
+}
