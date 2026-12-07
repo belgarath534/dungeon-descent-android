@@ -94,7 +94,10 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Conductor's hall (its lullaby slows and goes flat before it stops; step
    only while it plays), and the Time Descender's second phase, The Clock
    (three strikes, then one window to hit back).
-   Next: the special modes (3D, spells, guns,
+   Spells: casting from the Spell Book in a fight (with type tabs and the
+   cooldown), reading scrolls from the bag (or learning them outside a fight),
+   the Arcane Shop and Spell Book while exploring, and rearranging the book.
+   Next: the special modes (3D, guns,
    Home, the Blacksmith), settings, and
    the main menu's other places (Graveyard, Bestiary, shops).
 5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

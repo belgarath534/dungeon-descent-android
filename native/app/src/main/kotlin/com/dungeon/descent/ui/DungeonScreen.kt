@@ -33,6 +33,8 @@ import com.dungeon.descent.core.PlayerAction
 import com.dungeon.descent.core.Progression
 import com.dungeon.descent.core.Run
 import com.dungeon.descent.core.Skills
+import com.dungeon.descent.core.Spells
+import com.dungeon.descent.Speech
 
 /**
  * The run. Top to bottom: your status, what is happening (the room, the
@@ -45,6 +47,10 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val v = model.version
     val r = model.run
     var bagOpen by remember { mutableStateOf(false) }
+    var spells by remember { mutableStateOf<SpellPage?>(null) }
+    // Casting is for a fight; the shop and the book wait for exploring.
+    if (spells == SpellPage.cast && model.phase != Phase.fighting) spells = null
+    if ((spells == SpellPage.shop || spells == SpellPage.book) && model.phase != Phase.exploring) spells = null
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Heading("Floor ${r.floor}: ${model.roomTitle}", big = true)
@@ -54,6 +60,8 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
 
         val retry = model.bossRetry
         when {
+            spells != null && retry == null && model.rhythm == null && model.riddle == null && model.levelUp == null ->
+                SpellsPanel(model, spells!!, onPage = { spells = it })
             retry != null -> {
                 Heading("Boss Retry")
                 InfoText("${retry.boss} defeated you. Fight again from full strength for ${retry.penalty} gold?")
@@ -102,10 +110,10 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                 Phase.exploring -> when {
                     r.conductor != null -> ConductorPanel(model)
                     r.stalker != null -> StalkerPanel(model)
-                    else -> Exploring(model, onLeave)
+                    else -> Exploring(model, onLeave, onSpells = { spells = it })
                 }
                 Phase.event -> if (r.echo != null) EchoPanel(model) else EventPanel(model)
-                Phase.fighting -> Fight(model)
+                Phase.fighting -> Fight(model, onSpells = { spells = SpellPage.cast })
                 Phase.floorCleared -> FloorCleared(model)
                 Phase.shopping -> Shop(model)
                 Phase.victory -> Victory(model, onLeave)
@@ -145,7 +153,7 @@ private fun Status(r: Run) {
 }
 
 @Composable
-private fun Exploring(model: RunModel, onLeave: () -> Unit) {
+private fun Exploring(model: RunModel, onLeave: () -> Unit, onSpells: (SpellPage) -> Unit) {
     val r = model.run
     Heading("Directions")
     Row(Modifier.fillMaxWidth()) {
@@ -160,11 +168,95 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit) {
         ActionButton("📊 Level points (${r.levelPoints})", model::openLevelPoints,
             spoken = "Spend level points, ${r.levelPoints} to spend")
     }
+    ActionButton("✨ Arcane Shop", {
+        onSpells(SpellPage.shop)
+        Speech.announce("Arcane Shop. ${Spells.shop.size} items. You have ${r.gold} gold.", 0.6)
+    }, spoken = "Open Arcane Shop, buy spell scrolls")
+    ActionButton("📖 Spell Book", {
+        onSpells(SpellPage.book)
+        Speech.announce("Spell Book. ${r.learnedSpells.size} spells learned.", 0.6)
+    }, spoken = "Open Spell Book, view your learned spells")
     ActionButton("💾 Save", model::manualSave, spoken = "Save progress")
     ActionButton(if (r.hunter != null) "🏹 Hunter Mode: on" else "🏹 Hunter Mode: off", model::toggleHunter,
         spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
     ActionButton("Leave the dungeon", { model.fleeDungeon(); onLeave() },
         spoken = "Leave the dungeon and return to character list. Your run is saved.")
+}
+
+enum class SpellPage { cast, shop, book }
+
+/** Casting in a fight, or the Arcane Shop and Spell Book while exploring (SpellViews.swift). */
+@Composable
+private fun SpellsPanel(model: RunModel, page: SpellPage, onPage: (SpellPage?) -> Unit) {
+    val r = model.run
+    val ch = model.character
+    var tab by remember { mutableStateOf("all") }
+    @Composable
+    fun Tabs() {
+        val types = Spells.typesPresent(r.learnedSpells)
+        if (types.size > 1) {
+            ChoiceGroup(listOf(Choice("all", "All (${r.learnedSpells.size})")) +
+                types.map { t -> Choice(t.id, "${t.icon} ${t.title} (${r.learnedSpells.count { Spells.type(it) == t }})") }, tab) { tab = it }
+        }
+    }
+    val shown = r.learnedSpells.filter { tab == "all" || Spells.type(it).id == tab }
+    fun turns(id: String) = if (id in Spells.powerful) "Powerful, 6 turn cooldown" else "3 turn cooldown"
+    when (page) {
+        SpellPage.cast -> {
+            Heading("✨ Cast a Spell")
+            Tabs()
+            for (id in shown) {
+                val s = Spells.entry(id) ?: continue
+                ActionButton("${s.icon} ${s.name}", { onPage(null); model.castSpell(id) },
+                    spoken = "Cast ${s.name}. ${s.desc} ${turns(id)}.")
+            }
+            ActionButton("Cancel", { onPage(null) }, spoken = "Cancel spell casting")
+        }
+        SpellPage.shop -> {
+            Heading("✨ Arcane Shop")
+            ActionButton("← Back", { onPage(null) }, spoken = "Back to the dungeon")
+            InfoText("💰 ${r.gold} gold", color = Gold)
+            InfoText(if (Spells.hasBook(ch)) "📖 Spell Book owned · ${Math.round(Spells.learnChance(ch.cls) * 100)}% learn chance as ${ch.cls}"
+                else "No Spell Book — buy one to learn spells permanently", color = Dim)
+            ActionButton("📖 View Spell Book", { onPage(SpellPage.book); Speech.announce("Spell Book. ${r.learnedSpells.size} spells learned.", 0.6) },
+                spoken = "Open Spell Book, view your learned spells")
+            for (item in Spells.shop) {
+                val known = item.spellId?.let { it in r.learnedSpells } ?: false
+                if (known) { InfoText("${item.icon} ${item.name}: known", color = Dim); continue }
+                ActionButton("${item.icon} ${item.name} [${item.rarity.uppercase()}] ${item.cost}g", { Speech.announce(model.buySpell(item)) },
+                    spoken = "${item.name}. ${item.rarity}. ${item.desc} Cost ${item.cost} gold." + if (r.gold < item.cost) " Cannot afford." else "")
+            }
+        }
+        SpellPage.book -> {
+            Heading("📖 Spell Book")
+            ActionButton("← Back", { onPage(null) }, spoken = "Back to the dungeon")
+            val n = r.learnedSpells.size
+            InfoText(if (Spells.hasBook(ch)) "📖 ${ch.cls} · ${Math.round(Spells.learnChance(ch.cls) * 100)}% learn chance · $n spell${if (n == 1) "" else "s"} learned"
+                else "${ch.cls} · No Spell Book owned · $n spell${if (n == 1) "" else "s"} learned", color = Dim)
+            ActionButton("✨ Arcane Shop", { onPage(SpellPage.shop) }, spoken = "Open Arcane Shop")
+            if (n == 0) InfoText("No spells learned yet. Visit the Arcane Shop to buy spell scrolls.")
+            Tabs()
+            for (id in shown) {
+                val s = Spells.entry(id) ?: continue
+                val pos = r.learnedSpells.indexOf(id) + 1
+                InfoText("${s.icon} ${s.name} [${s.rarity.uppercase()}]: ${s.desc} ${turns(id)}.",
+                    spoken = "${s.name}. ${Spells.type(id).title}. ${s.desc} ${s.rarity}. ${turns(id)}. Position $pos of $n.")
+                if (n > 1) ButtonRow(
+                    "▲ Up" to { model.moveSpell(id, -1) }, "Move ${s.name} up", pos > 1,
+                    "▼ Down" to { model.moveSpell(id, 1) }, "Move ${s.name} down", pos < n)
+            }
+        }
+    }
+}
+
+/** Two small buttons side by side, each with its own spoken label. */
+@Composable
+private fun ButtonRow(a: Pair<String, () -> Unit>, aSpoken: String, aOn: Boolean,
+                      b: Pair<String, () -> Unit>, bSpoken: String, bOn: Boolean) {
+    Row(Modifier.fillMaxWidth()) {
+        OutlinedButton(a.second, Modifier.weight(1f).padding(2.dp).semantics { contentDescription = aSpoken }, enabled = aOn) { Text(a.first) }
+        OutlinedButton(b.second, Modifier.weight(1f).padding(2.dp).semantics { contentDescription = bSpoken }, enabled = bOn) { Text(b.first) }
+    }
 }
 
 /** 12.1: the Conductor's hall. Step only while the music plays. */
@@ -242,7 +334,7 @@ private fun EchoPanel(model: RunModel) {
 private val noteColors = listOf(Color(0xFF6A5ACD), Color(0xFF4682B4), Color(0xFF3CB371), Color(0xFFDAA520))
 
 @Composable
-private fun Fight(model: RunModel) {
+private fun Fight(model: RunModel, onSpells: () -> Unit) {
     val r = model.run
     val e = r.enemy ?: return
     Heading("Combat")
@@ -265,6 +357,16 @@ private fun Fight(model: RunModel) {
     ActionButton("💥 Heavy strike", { model.act(PlayerAction.heavy) }, spoken = "Heavy strike, powerful but can miss")
     ActionButton("🛡 Defend", { model.act(PlayerAction.defend) }, spoken = "Defend, reduces incoming damage")
     ActionButton("🏃 Flee", { model.act(PlayerAction.flee) }, spoken = "Attempt to flee combat")
+    if (model.canCast) {
+        val cd = r.spellCooldown
+        ActionButton(if (cd > 0) "✨ Spells ($cd)" else "✨ Spells", {
+            if (cd > 0) Speech.announce("Spells on cooldown. $cd turns remaining.")
+            else {
+                onSpells()
+                Speech.announce("Spell casting. ${r.learnedSpells.size} spells available. Choose one to cast.", 0.6)
+            }
+        }, spoken = if (cd > 0) "Spells, on cooldown, $cd turns" else "Cast a spell from your spell book")
+    }
     val skills = model.skills
     if (skills.isNotEmpty()) {
         Heading("Skills")

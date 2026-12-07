@@ -17,7 +17,7 @@ import java.time.LocalTime
  * survives the app being closed.
  *
  * Not here yet (each needs its own screen first): 3D Mode, the Blacksmith
- * and Home in a run, guns and spells.
+ * and Home in a run, and guns.
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
@@ -1170,7 +1170,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         val item = r.inventory.getOrNull(index) ?: return
-        if (item.type == "spell-scroll" || item.type == "gamblers-spirit" || item.type == "music-player") {
+        if (item.type == "spell-scroll") { readScroll(index); return }
+        if (item.type == "gamblers-spirit" || item.type == "music-player") {
             Speech.announce("${item.name} can't be used in this version yet.")
             return
         }
@@ -2068,6 +2069,158 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val h = run.conductor ?: return
         Speech.announce(if (h.silent) "Silence. Don't move. Step ${h.step} of ${h.length}."
             else "The music is playing. Step ${h.step} of ${h.length}. ${h.left} to the door.")
+    }
+
+    // MARK: Spells
+
+    val canCast get() = phase == Phase.fighting && run.learnedSpells.isNotEmpty()
+
+    /** From the Spell Book: a free action with a cooldown. */
+    fun castSpell(id: String) {
+        if (phase != Phase.fighting || riddle != null || rhythm != null || medusaChoice) return
+        if (run.enemy?.let { TimeDescender.isClock(it) } == true) {
+            Speech.announce("Only Attack, Heavy Strike and Defend work against The Clock.")
+            return
+        }
+        spellDone(Spells.cast(run, id, dice, game.wallet, options = Combat.Options(settings.classTraits)))
+    }
+
+    /** A scroll from the bag: one cast, no cooldown. Outside a fight, a magic class with a Spell Book tries to learn it. */
+    fun readScroll(index: Int) {
+        if (index !in run.inventory.indices) return
+        if (!run.inCombat) { learnScroll(index); return }
+        if (riddle != null || rhythm != null || medusaChoice) return
+        if (run.enemy?.let { TimeDescender.isClock(it) } == true) {
+            Speech.announce("Only Attack, Heavy Strike and Defend work against The Clock.")
+            return
+        }
+        spellDone(Spells.read(run, index, dice, game.wallet, options = Combat.Options(settings.classTraits)))
+    }
+
+    private fun learnScroll(index: Int) {
+        val r = run
+        val item = r.inventory[index]
+        val entry = item.extra["spellId"].asString()?.let { Spells.entry(it) } ?: return
+        val ch = character
+        if (!Spells.hasBook(ch) || !(Spells.isMagic(ch.cls) || Subclasses.has(r, "pure-magic"))) {
+            Speech.announce("${item.name}. Read it in combat to cast it once." + if (Spells.isMagic(ch.cls)) " With a Spell Book you could learn it." else "")
+            return
+        }
+        r.inventory.removeAt(index)
+        val copy = ch.copy(extra = ch.extra.toMutableMap())
+        // A scroll in hand costs nothing more to try.
+        val (res, _) = Spells.buy(entry, copy, entry.cost, r.subclass, dice)
+        val msg = when (res) {
+            Spells.Purchase.LEARNED -> {
+                val ids = Spells.learned(copy)
+                game.updateCharacter(characterIndex) { Spells.setLearned(ids, it) }
+                r.learnedSpells = ids
+                "✨ ${entry.name} learned permanently! It is now in your spell book."
+            }
+            Spells.Purchase.ALREADY_KNOWN -> {
+                r.inventory.add(index, item)
+                "You already know ${entry.name}. Read it in combat to cast it once."
+            }
+            else -> "📜 Failed to learn ${entry.name}. The scroll dissolved."
+        }
+        add(msg)
+        persist()
+        bump()
+        Speech.announce(msg)
+    }
+
+    private fun spellDone(result: TurnResult) {
+        val r = run
+        if (!result.acted) {
+            Speech.announce(result.announcement ?: "You can't cast that now.")
+            return
+        }
+        result.log.forEach { add(it) }
+        track(r, result)
+        var spoken = result.announcement ?: result.log.joinToString(" ")
+        if (r.spellCooldown > 0) spoken += " Spells ready again in ${r.spellCooldown} turns."
+        spoken += rewardFallen(result.alsoDefeated, r)
+        if (r.fight.loseRealityUntil > 0) startRealityClock()
+        when {
+            result.fled -> finish(if (r.roomsOnFloor >= r.floorRoomsNeeded) Phase.floorCleared else Phase.exploring, spoken)
+            result.enemyDied && (result.defeated ?: r.enemy) != null -> enemyDefeated(result.defeated ?: r.enemy!!, spoken, result)
+            result.playerDied || r.isDead -> playerDied("a spell gone wrong", spoken)
+            else -> {
+                result.bossPhaseMessage?.let { if (it !in spoken) spoken += " $it" }
+                finish(Phase.fighting, spoken)
+            }
+        }
+    }
+
+    /** Lose Reality: a warning each minute, and the end when time's up. */
+    private var realityRunning = false
+
+    private fun startRealityClock() {
+        if (realityRunning) return
+        realityRunning = true
+        main.postDelayed(::realityTick, 60_000)
+    }
+
+    private fun realityTick() {
+        val until = run.fight.loseRealityUntil
+        if (until <= 0 || !run.inCombat) { realityRunning = false; return }
+        val left = kotlin.math.ceil((until - System.currentTimeMillis() / 1000.0) / 60).toInt()
+        if (left > 0) {
+            val line = "Reality slipping. $left minute${if (left == 1) "" else "s"} remaining."
+            add("🌀 $line")
+            Speech.announce(line)
+            main.postDelayed(::realityTick, 60_000)
+            return
+        }
+        realityRunning = false
+        run.hp = 0
+        run.inCombat = false
+        add("🌀 You ceased to exist.")
+        playerDied("Lose Reality", "Time is up. You ceased to exist.")
+    }
+
+    /** The Arcane Shop during a run: run gold (and your saved gold with it). */
+    fun buySpell(entry: SpellEntry): String {
+        val r = run
+        val ch = character.copy(extra = character.extra.toMutableMap())
+        val (res, item) = Spells.buy(entry, ch, r.gold, r.subclass, dice)
+        val msg = when (res) {
+            Spells.Purchase.TOO_POOR -> "Not enough gold. Need ${entry.cost} gold."
+            Spells.Purchase.ALREADY_HAVE_BOOK -> "You already have a Spell Book."
+            Spells.Purchase.ALREADY_KNOWN -> "You already know ${entry.name}."
+            Spells.Purchase.BOOK -> "📖 Spell Book acquired. Magic classes can now learn spells permanently."
+            Spells.Purchase.LEARNED -> "✨ ${entry.name} learned permanently! It is now in your spell book."
+            Spells.Purchase.FAILED_TO_LEARN -> "📜 Failed to learn ${entry.name}. The scroll dissolved."
+            Spells.Purchase.SCROLL -> "${entry.name} added to inventory. One time use in combat."
+        }
+        if (res !in setOf(Spells.Purchase.TOO_POOR, Spells.Purchase.ALREADY_HAVE_BOOK, Spells.Purchase.ALREADY_KNOWN)) {
+            r.gold -= entry.cost
+            game.wallet.spendGold(entry.cost)
+            item?.let { r.inventory.add(it) }
+            r.learnedSpells = Spells.learned(ch)
+            game.updateCharacter(characterIndex) {
+                ch.extra["spellBook"]?.let { v -> it.extra["spellBook"] = v }
+                ch.extra["learnedSpells"]?.let { v -> it.extra["learnedSpells"] = v }
+            }
+            add(msg)
+        }
+        persist()
+        bump()
+        return msg
+    }
+
+    /** 12.5: rearranging the Spell Book in a run (kept on the hero too). */
+    fun moveSpell(id: String, by: Int) {
+        val r = run
+        val (ids, to) = Spells.move(r.learnedSpells, id, by) ?: return
+        r.learnedSpells = ids
+        game.updateCharacter(characterIndex) {
+            val hero = Spells.learned(it)
+            if (id in hero) Spells.setLearned(ids.filter { s -> s in hero } + hero.filter { s -> s !in ids }, it)
+        }
+        persist()
+        bump()
+        Speech.announce("${Spells.entry(id)?.name ?: "Spell"} moved ${if (by < 0) "up" else "down"}. Now position ${to + 1} of ${ids.size}.")
     }
 
     // MARK: The Time Descender

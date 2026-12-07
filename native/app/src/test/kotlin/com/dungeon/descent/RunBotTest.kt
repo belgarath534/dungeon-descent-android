@@ -264,6 +264,42 @@ class RunBotTest {
         assertTrue("the clock fell: ${m.log.take(3)}", m.log.any { it.contains("The Time Descender crumbles") })
     }
 
+    @Test fun buyingLearningAndCastingSpells() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create("Merlin", "Wizard", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
+        val m = RunModel(game, game.characters.indexOfFirst { it.name == "Merlin" }, resume = false)
+        val r = m.run
+        val Spells = com.dungeon.descent.core.Spells
+        r.gold = 100_000
+        m.buySpell(Spells.shop.first { it.isBook })
+        assertTrue("the book is the hero's", Spells.hasBook(m.character))
+        // A Wizard with the book learns most scrolls; keep buying until one sticks.
+        var tries = 0
+        while (r.learnedSpells.isEmpty() && tries++ < 40) m.buySpell(Spells.scrolls[tries % Spells.scrolls.size])
+        assertTrue("a spell was learned", r.learnedSpells.isNotEmpty())
+        assertTrue("kept on the hero", Spells.learned(m.character) == r.learnedSpells)
+        // Into a fight, then cast.
+        var walk = 0
+        while (m.phase != Phase.fighting && walk++ < 80) {
+            r.conductor = null; r.stalker = null
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        assertTrue(m.canCast)
+        r.enemy?.hp = 100_000
+        r.hp = r.maxHp
+        val lines = m.log.size
+        m.castSpell(r.learnedSpells.first())
+        assertTrue("the spell went off: ${m.log.take(3)}", m.log.size > lines)
+        assertTrue("and now it cools down", r.spellCooldown > 0 || m.phase != Phase.fighting)
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
@@ -381,6 +417,7 @@ class RunBotTest {
                     Phase.exploring -> when (rnd.nextInt(10)) {
                         0 -> m.search()
                         1 -> if (r.inventory.isNotEmpty()) m.useItem(rnd.nextInt(r.inventory.size)) else m.move("east")
+                        2 -> if (rnd.nextInt(4) == 0) m.buySpell(com.dungeon.descent.core.Spells.shop.random(rnd)) else m.move("west")
                         else -> m.move(listOf("north", "east", "south", "west").random(rnd))
                     }
                     Phase.event -> run {
@@ -402,6 +439,9 @@ class RunBotTest {
                         when {
                             r.foes.isNotEmpty() && rnd.nextInt(8) == 0 -> m.target(rnd.nextInt(r.foes.size))
                             skills.isNotEmpty() && rnd.nextInt(3) == 0 -> m.useSkill(skills.random(rnd).effect)
+                            m.canCast && r.spellCooldown == 0 && rnd.nextInt(3) == 0 -> m.castSpell(r.learnedSpells.random(rnd))
+                            rnd.nextInt(6) == 0 && r.inventory.any { it.type == "spell-scroll" } ->
+                                m.useItem(r.inventory.indexOfFirst { it.type == "spell-scroll" })
                             r.hp < r.maxHp / 3 && r.inventory.any { it.type == "potion" } ->
                                 m.useItem(r.inventory.indexOfFirst { it.type == "potion" })
                             else -> m.act(listOf(PlayerAction.attack, PlayerAction.attack, PlayerAction.heavy, PlayerAction.defend).random(rnd))
