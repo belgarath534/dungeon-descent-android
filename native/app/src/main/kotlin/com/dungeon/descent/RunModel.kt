@@ -44,6 +44,16 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     data class BossRetryOffer(val penalty: Int, val boss: String, val killedBy: String, val spoken: String)
 
+    /** A title card: the run's opening quote, the dungeon's intro, or the boss preview. */
+    data class Card(val eyebrow: String, val title: String, val text: String, val byline: String? = null)
+    /** showRunStartQuote then showDungeonIntro, each held a few seconds. */
+    var startCard by mutableStateOf<Card?>(null); private set
+    /** showBossPreview: the boss's card before the fight, until you press Face It. */
+    var bossPreview by mutableStateOf<Card?>(null); private set
+    /** showTrueEnding: all eight dungeons cleared, once. */
+    var trueEnding by mutableStateOf(false); private set
+    private var cardGen = 0
+
     private val dice = SystemDice()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var movePrefix = ""
@@ -179,7 +189,52 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         persist()
         bump()
         Speech.announce(spoken, 0.8)
+        showStartCards(r)
     }
+
+    /** The run's opening quote, then the dungeon's intro (once per dungeon each time the app opens). */
+    private fun showStartCards(r: Run) {
+        val cards = mutableListOf<Card>()
+        Intros.runStartQuote(r.dungeon, r.cls)?.let { cards += Card(r.dungeon.uppercase(), "", it, "— ${r.name} the ${r.cls}") }
+        Intros.dungeonIntros[r.dungeon]?.takeIf { r.dungeon !in introShown }?.let {
+            introShown += r.dungeon
+            cards += Card(it.first, r.dungeon, it.second)
+        }
+        val gen = ++cardGen
+        var at = 0.4
+        for (c in cards) {
+            main.postDelayed({
+                if (gen != cardGen) return@postDelayed
+                startCard = c
+                Speech.announce(if (c.title.isEmpty()) "${c.text} ${c.byline ?: ""}" else "${c.eyebrow}. ${c.title}. ${c.text}")
+            }, (at * 1000).toLong())
+            // Long enough to read, or to hear: TalkBack waits its turn behind the floor's news.
+            at += maxOf(4.8, 2.0 + c.text.length * 0.06)
+        }
+        if (cards.isNotEmpty()) main.postDelayed({ if (gen == cardGen) startCard = null }, (at * 1000).toLong())
+    }
+
+    fun skipStartCard() {
+        cardGen++
+        startCard = null
+        Speech.announce("Skipped.", latest = true)
+    }
+
+    private fun previewBoss(boss: Enemy): String {
+        val desc = Intros.bossIntro(boss.name)
+        val phases = if (boss.flag("fourPhase")) 4 else 3
+        val eyebrow = if ("DDDI" in boss.name) "⚖ COMPLIANCE REQUIRED" else "⚠ Boss Encounter — Floor ${run.floor}"
+        bossPreview = Card(eyebrow, "${boss.icon} ${boss.name}", desc, "HP: ${boss.hp} — $phases Phases — Grows stronger each phase")
+        return " Boss encounter. $desc ${if (phases == 4) "Four" else "Three"} phases. Grows stronger each phase. Press Face It to begin."
+    }
+
+    fun faceBoss() {
+        bossPreview = null
+        Speech.announce("Fight!", latest = true)
+    }
+
+    /** The True Ending is over: back to the menu (the screen does the leaving). */
+    fun closeTrueEnding() { trueEnding = false }
 
     val isBossFloor get() = run.floor >= Challenges.bossFloor(run) && run.difficulty != Difficulty.ENDLESS
     val isChallenge get() = run.gauntletStage != null || run.dailyKey != null || run.weeklyKey != null || run.communityDungeon != null
@@ -274,7 +329,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             val boss = Combat.nextBoss(r, d)
             Combat.begin(r, boss).forEach { add(it) }
             add("${boss.icon} ${boss.name} rises before you. ${boss.hp} HP.")
-            spoken += " ${boss.name} rises before you. ${boss.hp} HP." + thirdEye(r)
+            spoken += " ${boss.name} rises before you. ${boss.hp} HP." + previewBoss(boss) + thirdEye(r)
             finish(Phase.fighting, spoken)
             startBossTimer()
             return
@@ -1013,6 +1068,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             achievements.check()
         }
         if (ShadowRealm.unlock(r.dungeon, game.store)) add("🌑 The Shadow Realm has opened. Find it on the main menu.")
+        if (TrueEnding.record(r.dungeon, game.store)) main.postDelayed({
+            TrueEnding.markSeen(game.store)
+            trueEnding = true
+        }, 3000)
         if (!isChallenge) {
             var tierNews: String? = null
             game.updateCharacter(characterIndex) {
@@ -2816,6 +2875,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         private const val ECHO_GAP = 750L
         private const val CONDUCTOR_MET = "swift_conductor_met"
         private const val CONDUCTOR_PAGES = "swift_conductor_pages"
+        /** Dungeon intros shown since the app opened. */
+        private val introShown = mutableSetOf<String>()
 
         /** Ends text with exactly one full stop. */
         fun sentence(text: String): String {

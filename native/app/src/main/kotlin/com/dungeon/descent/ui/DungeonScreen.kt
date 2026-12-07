@@ -60,8 +60,16 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
         HomeScreen(model)
         return
     }
+    if (model.trueEnding) {
+        TrueEndingScreen(model, onLeave)
+        return
+    }
     val r = model.run
     var bagOpen by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf<RunPage?>(null) }
+    // Stats, Spirits, the Skill Book and Flee are for exploring.
+    if (page != null && model.phase != Phase.exploring) page = null
+    if (page != null) BackHandler { page = null; Speech.announce("Closed.") }
     var spells by remember { mutableStateOf<SpellPage?>(null) }
     // Casting is for a fight; the shop and the book wait for exploring.
     if (spells == SpellPage.cast && model.phase != Phase.fighting) spells = null
@@ -74,7 +82,27 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
         if (model.roomText.isNotEmpty() && model.phase == Phase.exploring) InfoText(model.roomText)
 
         val retry = model.bossRetry
+        val card = model.startCard
+        val preview = model.bossPreview
+        // The opening cards sit above the room, so you can move on whenever you like.
+        if (card != null) StartCardPanel(model, card)
         when {
+            preview != null -> BossPreviewPanel(model, preview)
+            page != null && retry == null && model.levelUp == null -> when (page!!) {
+                RunPage.stats -> StatsPage(model) { page = null }
+                RunPage.spirits -> SpiritsPage(model) { page = null }
+                RunPage.skills -> SkillBookPage(model) { page = null }
+                RunPage.flee -> {
+                    Heading("🚪 Flee the Dungeon?")
+                    InfoText("${r.name} is on floor ${r.floor}. Your progress will be saved and you can return later.")
+                    ActionButton("Flee", {
+                        page = null
+                        Speech.announce("You fled the dungeon. Progress saved at floor ${r.floor}.")
+                        model.fleeDungeon(); onLeave()
+                    }, spoken = "Flee the dungeon and return to the character list", primary = true)
+                    ActionButton("Keep Fighting", { page = null; Speech.announce("Back to exploring.") })
+                }
+            }
             spells != null && retry == null && model.rhythm == null && model.riddle == null && model.levelUp == null ->
                 SpellsPanel(model, spells!!, onPage = { spells = it })
             retry != null -> {
@@ -134,7 +162,7 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                 Phase.exploring -> when {
                     r.conductor != null -> ConductorPanel(model)
                     r.stalker != null -> StalkerPanel(model)
-                    else -> Exploring(model, onLeave, onSpells = { spells = it })
+                    else -> Exploring(model, onSpells = { spells = it }, onPage = { page = it })
                 }
                 Phase.event -> if (r.echo != null) EchoPanel(model) else EventPanel(model)
                 Phase.fighting -> Fight(model, onSpells = { spells = SpellPage.cast })
@@ -177,7 +205,7 @@ private fun Status(r: Run) {
 }
 
 @Composable
-private fun Exploring(model: RunModel, onLeave: () -> Unit, onSpells: (SpellPage) -> Unit) {
+private fun Exploring(model: RunModel, onSpells: (SpellPage) -> Unit, onPage: (RunPage) -> Unit) {
     val r = model.run
     Heading("Directions")
     Row(Modifier.fillMaxWidth()) {
@@ -192,6 +220,9 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit, onSpells: (SpellPage
         ActionButton("📊 Level points (${r.levelPoints})", model::openLevelPoints,
             spoken = "Spend level points, ${r.levelPoints} to spend")
     }
+    ActionButton("📊 Stats", { onPage(RunPage.stats); Speech.announce(statsSpoken(model), 0.6) }, spoken = "View character stats")
+    ActionButton("📖 Skills", { onPage(RunPage.skills) }, spoken = "Open skill book, view and reorder your unlocked skills")
+    ActionButton("✨ Spirits", { onPage(RunPage.spirits) }, spoken = "Your spirits: choose your companion")
     ActionButton("🏠 Home", model::openHome, spoken = "Open your home: rest, store gold, upgrade skills")
     ActionButton("⚒ Blacksmith", model::openBlacksmith, spoken = "Open blacksmith, upgrade your equipped weapon or armor")
     ActionButton("✨ Arcane Shop", {
@@ -205,8 +236,10 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit, onSpells: (SpellPage
     ActionButton("💾 Save", model::manualSave, spoken = "Save progress")
     ActionButton(if (r.hunter != null) "🏹 Hunter Mode: on" else "🏹 Hunter Mode: off", model::toggleHunter,
         spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
-    ActionButton("Leave the dungeon", { model.fleeDungeon(); onLeave() },
-        spoken = "Leave the dungeon and return to character list. Your run is saved.")
+    ActionButton("🚪 Flee Dungeon", {
+        onPage(RunPage.flee)
+        Speech.announce("Flee dungeon? Press Flee to escape or Keep Fighting to continue. Your progress to floor ${r.floor} will be saved.", 0.6)
+    }, spoken = "Flee the dungeon and return to character select")
 }
 
 /** Level 5: the subclass, a permanent choice for the run (SubclassOverlay). */
@@ -298,7 +331,7 @@ private fun SpellsPanel(model: RunModel, page: SpellPage, onPage: (SpellPage?) -
 
 /** Two small buttons side by side, each with its own spoken label. */
 @Composable
-private fun ButtonRow(a: Pair<String, () -> Unit>, aSpoken: String, aOn: Boolean,
+internal fun ButtonRow(a: Pair<String, () -> Unit>, aSpoken: String, aOn: Boolean,
                       b: Pair<String, () -> Unit>, bSpoken: String, bOn: Boolean) {
     Row(Modifier.fillMaxWidth()) {
         OutlinedButton(a.second, Modifier.weight(1f).padding(2.dp).semantics { contentDescription = aSpoken }, enabled = aOn) { Text(a.first) }

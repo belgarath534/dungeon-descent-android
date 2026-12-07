@@ -160,6 +160,35 @@ class RunBotTest {
         return RunModel(game, game.characters.indexOfFirst { it.name == name }, resume = false)
     }
 
+    @Test fun theBossShowsItsCardFirst() {
+        val m = shadowRun("Herald")
+        val r = m.run
+        // The opening quote or the dungeon's intro comes up as a card you can skip.
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        if (m.startCard != null) { m.skipStartCard(); assertTrue(m.startCard == null) }
+        r.floor = com.dungeon.descent.core.Challenges.bossFloor(r)
+        r.guardianDone = true
+        var guard = 0
+        while (r.enemy?.isBoss != true && guard++ < 100) {
+            r.hp = r.maxHp
+            r.conductor = null; r.stalker = null
+            r.roomsOnFloor = r.floorRoomsNeeded
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        assertTrue("the boss came (step $guard)", r.enemy?.isBoss == true)
+        val card = m.bossPreview
+        assertTrue("its card is up", card != null && r.enemy!!.name in card.title && "Phases" in (card.byline ?: ""))
+        m.faceBoss()
+        assertTrue(m.bossPreview == null && m.phase == Phase.fighting)
+    }
+
     @Test fun escapingTheDarknessSwallower() {
         val m = shadowRun("Shade")
         val r = m.run

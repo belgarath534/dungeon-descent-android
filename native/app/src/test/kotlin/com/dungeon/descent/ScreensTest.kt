@@ -113,6 +113,34 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Open blacksmith", substring = true).assertExists()
     }
 
+    @Test fun statsSkillsSpiritsAndFlee() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Pages")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Play Pages", substring = true).performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("View character stats").performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Combat Stats")).assertExists()
+        assertEveryButtonIsLabelled("Stats")
+        rule.onNodeWithContentDescription("Close stats").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Open skill book", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("📖 Skill Book")).assertExists()
+        assertEveryButtonIsLabelled("Skill book")
+        rule.onNodeWithContentDescription("Close skill book").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Your spirits", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("✨ Your Spirits")).assertExists()
+        assertEveryButtonIsLabelled("Spirits")
+        rule.onNodeWithContentDescription("Close spirits").performScrollTo().performClick()
+
+        rule.onNodeWithContentDescription("Flee the dungeon and return to character select").performScrollTo().performClick()
+        rule.onNodeWithText("Keep Fighting").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Flee the dungeon and return to character select").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Flee the dungeon and return to the character list").performScrollTo().performClick()
+        rule.onNodeWithText("Pages").assertExists()
+    }
+
     @Test fun endlessDescentStartsFromTheMenu() {
         // Make a character first, through the screens.
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
