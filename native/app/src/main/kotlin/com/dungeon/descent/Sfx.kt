@@ -80,4 +80,21 @@ object Sfx {
         try { loop?.release() } catch (_: Exception) {}
         loop = null
     }
+
+    /** The place's background (the Hunting Grounds' forest), quieter than the effects. */
+    private var ambience: MediaPlayer? = null
+    private var ambienceRes = 0
+
+    fun ambient(res: Int?) {
+        if (res != null && res == ambienceRes && ambience != null) return
+        try { ambience?.release() } catch (_: Exception) {}
+        ambience = null
+        ambienceRes = 0
+        if (res == null || !on) return
+        ambienceRes = res
+        ambience = open(res, 0.45f, 0f, 1f)?.apply {
+            isLooping = true
+            try { start() } catch (_: Exception) {}
+        }
+    }
 }

@@ -388,6 +388,24 @@ class ScreensTest {
         rule.onAllNodes(isHeading() and androidx.compose.ui.test.hasText("🗼 The Spire")).onFirst().assertExists()
     }
 
+    @Test fun trackingInTheHuntingGrounds() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Ranger")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Bounty Board:", substring = true).performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Enter the Hunting Grounds", substring = true).performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("🌲 Hunting Grounds")).assertExists()
+        assertEveryButtonIsLabelled("Hunting Grounds")
+        rule.onNodeWithContentDescription("Free hunt, a random beast").performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Tracking")
+        rule.onNodeWithContentDescription("Listen. Its call comes from where it is").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Sneak north").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Give up the hunt").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Send hunter into the forest").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Call hunter back from the forest").performScrollTo().performClick()
+        rule.onAllNodesWithText("Hunt ended.", substring = true).onFirst().assertExists()
+    }
+
     @Test fun theSiegeBegins() {
         rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
         rule.onNode(hasSetTextAction()).performTextInput("Warden")

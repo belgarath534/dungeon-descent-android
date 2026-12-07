@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
         openEndless.value = intent?.getBooleanExtra(OPEN_ENDLESS, false) == true
         Speech.attach(window.decorView)
         Sfx.attach(this)
+        Narrator.attach(this)
         Sfx.apply(game.settings)
         ConductorAudio.attach(this)
         setContent {
@@ -151,7 +152,8 @@ class MainActivity : ComponentActivity() {
                                 "voidmode" -> com.dungeon.descent.ui.VoidModeScreen(game, back)
                                 "spire" -> com.dungeon.descent.ui.SpireScreen(game, back) { screen = Screen.Endless; Speech.announce("The Spire Beyond. Choose the Spire Beyond to climb past floor 1800.", 0.6) }
                                 "bossrush" -> com.dungeon.descent.ui.BossRushScreen(game, back)
-                                "bounty" -> com.dungeon.descent.ui.BountyBoardScreen(game, back)
+                                "bounty" -> com.dungeon.descent.ui.BountyBoardScreen(game, back) { screen = Screen.Place("hunting") }
+                                "hunting" -> com.dungeon.descent.ui.HuntingGroundsScreen(game) { screen = Screen.Place("bounty"); Speech.announce("Bounty Board.", 0.6) }
                                 "battlepass" -> com.dungeon.descent.ui.BattlePassScreen(game, back)
                                 "challenges" -> com.dungeon.descent.ui.ChallengesScreen(game, back) { i -> screen = Screen.Dungeon(i, false) }
                                 "seasonalshop" -> com.dungeon.descent.ui.SeasonalShopScreen(game, back)
