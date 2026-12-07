@@ -337,6 +337,19 @@ class ScreensTest {
         assertEveryButtonIsLabelled("Menu spell book")
     }
 
+    @Test fun theSiegeBegins() {
+        rule.onNodeWithContentDescription("Create a new character").performScrollTo().performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Warden")
+        rule.onNodeWithText("Create character").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("The Siege:", substring = true).performScrollTo().performClick()
+        assertEveryButtonIsLabelled("Siege hub")
+        rule.onNodeWithContentDescription("Start The Siege — begin wave 1").performScrollTo().performClick()
+        rule.onNode(isHeading() and androidx.compose.ui.test.hasText("Wave 1:", substring = true)).assertExists()
+        assertEveryButtonIsLabelled("Siege battle")
+        rule.onNodeWithContentDescription("Attack the enemy").performScrollTo().performClick()
+        rule.onAllNodesWithText("Wave 1 of", substring = true).onFirst().assertExists()
+    }
+
     @Test fun forgingASpiritInTheBestiary() {
         val game = GameModel.get(RuntimeEnvironment.getApplication())
         game.store.setItem("dd_soul_fragments", "25")
