@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -16,11 +18,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dungeon.descent.RunModel
 import com.dungeon.descent.RunModel.Phase
+import com.dungeon.descent.core.EchoChamber
 import com.dungeon.descent.core.Item
 import com.dungeon.descent.core.Multiclass
 import com.dungeon.descent.core.PlayerAction
@@ -58,7 +62,7 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
             r.skillChoices.isNotEmpty() && model.phase != Phase.fighting -> SkillChoice(model)
             else -> when (model.phase) {
                 Phase.exploring -> Exploring(model, onLeave)
-                Phase.event -> EventPanel(model)
+                Phase.event -> if (r.echo != null) EchoPanel(model) else EventPanel(model)
                 Phase.fighting -> Fight(model)
                 Phase.floorCleared -> FloorCleared(model)
                 Phase.shopping -> Shop(model)
@@ -75,7 +79,7 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
 
         Heading("Log")
         // Newest first: the line you just heard is the first one you reach.
-        for (line in model.log.asReversed().take(40)) Text(line, modifier = Modifier.padding(vertical = 2.dp))
+        for (line in model.log.take(40)) Text(line, modifier = Modifier.padding(vertical = 2.dp))
     }
 }
 
@@ -125,6 +129,39 @@ private fun EventPanel(model: RunModel) {
     InfoText(e.text)
     e.choices.forEachIndexed { i, c -> ActionButton(c, { model.chooseEvent(i) }) }
 }
+
+/** 12.5: the Echo Chamber. Listen to the notes, then play them back. */
+@Composable
+private fun EchoPanel(model: RunModel) {
+    val g = model.run.echo ?: return
+    Heading("The Echo Chamber")
+    InfoText("Round ${g.round + 1} of ${EchoChamber.rounds}, ${g.length} notes. " +
+        "${g.missesLeft} wrong note${if (g.missesLeft == 1) "" else "s"} left." +
+        if (g.entered > 0) " ${g.entered} of ${g.length} played." else "")
+    ActionButton(
+        if (model.echoPlaying) "Listen…" else "▶ Play the notes", model::echoListen,
+        spoken = when {
+            model.echoPlaying -> "Listen"
+            g.canListen -> "Play the notes. ${EchoChamber.listensPerRound - g.listens} listen${if (EchoChamber.listensPerRound - g.listens == 1) "" else "s"} left this round."
+            else -> "Play the notes. You've heard this round twice."
+        },
+        enabled = !model.echoPlaying, primary = true,
+    )
+    Heading("Notes, low to high")
+    Row(Modifier.fillMaxWidth()) {
+        for (n in 0 until EchoChamber.notes) {
+            val lit = model.echoLit == n
+            Button(
+                { model.echoPress(n) },
+                Modifier.weight(1f).padding(2.dp).semantics { contentDescription = EchoChamber.noteNames[n] },
+                enabled = !model.echoPlaying,
+                colors = ButtonDefaults.buttonColors(containerColor = if (lit) Gold else noteColors[n]),
+            ) { Text(EchoChamber.noteNames[n], color = Color.Black) }
+        }
+    }
+}
+
+private val noteColors = listOf(Color(0xFF6A5ACD), Color(0xFF4682B4), Color(0xFF3CB371), Color(0xFFDAA520))
 
 @Composable
 private fun Fight(model: RunModel) {

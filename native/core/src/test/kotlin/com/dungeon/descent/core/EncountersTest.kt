@@ -504,4 +504,16 @@ class GravesTest {
         assertEquals(r.echo, back.echo)
         assertNotNull(back.echo)
     }
+
+    @Test fun aChoiceYouCannotAffordLeavesTheEventOpen() {
+        val r = Run(PlayerCharacter.create("E", "Warrior", "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
+        r.inventory.removeAll { it.type == "potion" }
+        r.pendingEvent = "npc-wounded-warrior"
+        val wallet = Wallet(MemoryStore())
+        val out = Encounters.choose(0, r, SeededDice(1u), wallet)
+        assertTrue(out.retry)
+        assertEquals("npc-wounded-warrior", r.pendingEvent, "the event waits for another choice")
+        Encounters.choose(2, r, SeededDice(1u), wallet)
+        assertNull(r.pendingEvent)
+    }
 }

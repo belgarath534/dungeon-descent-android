@@ -64,10 +64,19 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Challenge, the Shapeshifter's Mask and the Mountainbreaker (fight parts).
    Prestige rebirth, Daily Challenge completion, the Time Descender's victory,
    the corrupted boss prize, the Coin Shop's Endless upgrades, Mountainbreaker forging.
-   Test parity: every Swift test has a Kotlin port (566 tests, all passing),
+   Test parity: every Swift test has a Kotlin port (568 tests, all passing),
    including the play bots that fight with every class, race and profession.
    Not ported on purpose: FileStore (the iPhone's save file; Android saves its
    own way) and the one FileStore test.
-4. Next: the Android screens, built for TalkBack.
-5. Screens, alongside: main menu, character creation, a dungeon run and fights first.
-6. Firebase (accounts, cloud saves, chat features), Google Play Games, sound.
+4. Android screens, built for TalkBack (in progress). Done: the character
+   list, character creation, and a dungeon run: exploring, events, fights
+   with targets and skills, level up, class levels, skill choice, the
+   merchant, the inventory, boss retry, victory and defeat, the Echo Chamber
+   (with its notes made on the fly, left to right). App tests run on the JVM
+   with Robolectric: a bot plays every class three times through the app's
+   RunModel, and a screen test creates a character through the screens and
+   checks every button has something for TalkBack to say.
+   Next: the special modes (stalker, conductor, Hunter Mode, 3D, riddles,
+   rhythm, boss timer, spells, guns, Home, the Blacksmith), settings, and
+   the main menu's other places (Graveyard, Bestiary, shops).
+5. Firebase (accounts, cloud saves, chat features), Google Play Games, music and sound effects.

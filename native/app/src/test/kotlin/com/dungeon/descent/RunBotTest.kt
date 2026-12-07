@@ -1,0 +1,127 @@
+package com.dungeon.descent
+
+import com.dungeon.descent.RunModel.Phase
+import com.dungeon.descent.core.Difficulty
+import com.dungeon.descent.core.GameData
+import com.dungeon.descent.core.Multiclass
+import com.dungeon.descent.core.PlayerAction
+import com.dungeon.descent.core.PlayerCharacter
+import com.dungeon.descent.core.Progression
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+import kotlin.random.Random
+
+/**
+ * A bot plays the Android app's RunModel (the same one the screens use) with
+ * every class: it presses whatever the screen would offer, at random, and
+ * fails on a crash, a broken state, or a screen with no way forward.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class RunBotTest {
+    @Test fun everyClassCanPlayARun() {
+        val problems = mutableListOf<String>()
+        GameData.classes.forEachIndexed { n, info ->
+            val game = GameModel(RuntimeEnvironment.getApplication())
+            val diff = if (n % 2 == 0) Difficulty.WANDERER else Difficulty.NIGHTMARE
+            val dungeon = GameData.dungeons[n % 2]
+            val ch = PlayerCharacter.create("Bot$n", info.id, GameData.races[n % GameData.races.size].id,
+                GameData.professions[n % GameData.professions.size].id, dungeon, diff)
+            if (!game.create(ch)) { game.deleteCharacter(0); game.create(ch) }
+            val index = game.characters.indexOfFirst { it.name == "Bot$n" }
+            try {
+                for (pass in 0 until 3) play(game, index, Random(n * 10 + pass), "${info.id} on ${diff.id}, pass $pass")?.let { problems += it }
+            } catch (t: Throwable) {
+                problems += "${info.id}: crashed with $t\n" + t.stackTrace.take(6).joinToString("\n") { "    at $it" }
+            }
+            game.deleteCharacter(index)
+        }
+        assertTrue("The bot found problems:\n" + problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test fun aSavedRunResumes() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create("Saver", "Warrior", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
+        val i = game.characters.indexOfFirst { it.name == "Saver" }
+        val m = RunModel(game, i, resume = false)
+        m.move("north")
+        val floor = m.run.floor
+        val rooms = m.run.roomsOnFloor
+        m.fleeDungeon()
+        val back = RunModel(game, i, resume = true)
+        assertTrue(back.run.floor == floor && back.run.roomsOnFloor == rooms)
+    }
+
+    /** Returns a problem, or null when the run ended or ran out of steps cleanly. */
+    private fun play(game: GameModel, index: Int, rnd: Random, label: String): String? {
+        val m = RunModel(game, index, resume = false)
+        var last = ""
+        var same = 0
+        for (step in 0 until 1500) {
+            val r = m.run
+            if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp}"
+            same = if (state == last) same + 1 else 0
+            last = state
+            if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
+            when {
+                m.bossRetry != null -> m.acceptBossRetry(rnd.nextBoolean())
+                m.levelUp != null ->
+                    if (r.levelPoints > 0 && rnd.nextBoolean()) m.spend(Progression.Stat.entries.random(rnd)) else m.continueAfterLevelUp()
+                Multiclass.choosing(r) -> m.takeClassLevel(Multiclass.classes(r).random(rnd))
+                r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.random(rnd))
+                else -> when (m.phase) {
+                    Phase.exploring -> when (rnd.nextInt(10)) {
+                        0 -> m.search()
+                        1 -> if (r.inventory.isNotEmpty()) m.useItem(rnd.nextInt(r.inventory.size)) else m.move("east")
+                        else -> m.move(listOf("north", "east", "south", "west").random(rnd))
+                    }
+                    Phase.event -> run {
+                        val echo = r.echo
+                        if (echo != null) {
+                            when {
+                                m.echoPlaying -> ShadowLooper.idleMainLooper(10, TimeUnit.SECONDS)
+                                echo.entered == 0 && echo.canListen && rnd.nextBoolean() -> m.echoListen()
+                                // Mostly right, sometimes wrong: both endings get played.
+                                else -> m.echoPress(if (rnd.nextInt(12) == 0) rnd.nextInt(4) else echo.notes[echo.entered])
+                            }
+                            return@run
+                        }
+                        val e = m.pendingEvent ?: return "$label: event phase with no event (pending ${r.pendingEvent}, echo ${r.echo != null}, log: ${m.log.take(4)}) at step $step"
+                        m.chooseEvent(rnd.nextInt(e.choices.size))
+                    }
+                    Phase.fighting -> {
+                        val skills = m.skills.filter { m.skillCost(it) <= r.sp }
+                        when {
+                            r.foes.isNotEmpty() && rnd.nextInt(8) == 0 -> m.target(rnd.nextInt(r.foes.size))
+                            skills.isNotEmpty() && rnd.nextInt(3) == 0 -> m.useSkill(skills.random(rnd).effect)
+                            r.hp < r.maxHp / 3 && r.inventory.any { it.type == "potion" } ->
+                                m.useItem(r.inventory.indexOfFirst { it.type == "potion" })
+                            else -> m.act(listOf(PlayerAction.attack, PlayerAction.attack, PlayerAction.heavy, PlayerAction.defend).random(rnd))
+                        }
+                        if (r.enemy == null && m.phase == Phase.fighting) return "$label: fighting with no enemy at step $step"
+                    }
+                    Phase.floorCleared -> m.descend()
+                    Phase.shopping -> {
+                        val open = m.shop.filter { !it.sold && m.price(it) <= r.gold }
+                        if (open.isNotEmpty() && rnd.nextBoolean()) m.buy(open.random(rnd).id) else m.leaveShop()
+                    }
+                    else -> {}
+                }
+            }
+            val r2 = m.run
+            when {
+                r2.hp > r2.maxHp -> return "$label: HP ${r2.hp} above max ${r2.maxHp} at step $step"
+                r2.sp < 0 -> return "$label: SP ${r2.sp} at step $step"
+                r2.gold < 0 -> return "$label: gold ${r2.gold} at step $step"
+            }
+        }
+        return null
+    }
+}

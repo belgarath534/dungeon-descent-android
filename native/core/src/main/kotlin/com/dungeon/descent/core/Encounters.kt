@@ -280,6 +280,15 @@ object Encounters {
      * [julioMet]: how many times you've talked to Julio (julioFound), this time included.
      */
     fun choose(choice: Int, run: Run, dice: Dice, wallet: Wallet, julioMet: Int = 0, store: GameStore? = null): Outcome {
+        // A requirement wasn't met (no potion, not enough gold): the event stays open
+        // to choose again. Swift gets this from working on a copy of the run.
+        val id = run.pendingEvent
+        val out = resolve(choice, run, dice, wallet, julioMet, store)
+        if (out.retry && run.pendingEvent == null) run.pendingEvent = id
+        return out
+    }
+
+    private fun resolve(choice: Int, run: Run, dice: Dice, wallet: Wallet, julioMet: Int, store: GameStore?): Outcome {
         val id = run.pendingEvent ?: return Outcome("")
         run.pendingEvent = null
         fun gold(g: Int) { run.gold += g; wallet.addGold(g) }

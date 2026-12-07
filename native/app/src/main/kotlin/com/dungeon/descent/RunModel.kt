@@ -23,6 +23,7 @@ import java.time.LocalTime
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
+
     enum class Phase { exploring, fighting, floorCleared, shopping, event, victory, defeat }
 
     /** The run. Kotlin's Run is changed in place, so [version] tells the screens to look again. */
@@ -402,6 +403,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val talkedToJulio = r.pendingEvent == "julio" && choice == 0
         if (talkedToJulio) achievements.record(GameEvent.JulioMet)
         val studied = r.pendingEvent == "inscription" && choice == 0 && r.dungeon == "The Sunken Archives"
+        val echoBefore = r.echo
         val out = Encounters.choose(choice, r, d, game.wallet, achievements.stat("julioFound").toInt(), game.store)
         if (studied && !out.retry) quest(r, "fragment")
         var pageLine = ""
@@ -422,6 +424,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 finish(Phase.event, out.message + " ${next.title}. ${next.text} " + next.choices.joinToString(" or ") + ".")
                 return
             }
+        }
+        // 12.5: the Echo Chamber begins: its own panel plays the notes.
+        if (r.echo != null && echoBefore == null) {
+            finish(Phase.event, out.message + " Press Play the notes when you're ready. Headphones help: each note comes from its own side.")
+            return
         }
         out.spirit?.let { if (it !in earnedSpirits) earnSpirit(it) }
         var fragLine = ""
@@ -1353,6 +1360,87 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Speech.announce("Progress saved. Floor ${run.floor}.")
     }
 
+    // MARK: The Echo Chamber (12.5)
+
+    /** The note sounding now, lit on the screen. */
+    var echoLit by mutableStateOf<Int?>(null); private set
+    /** The notes are playing: the buttons wait. */
+    var echoPlaying by mutableStateOf(false); private set
+    /** Counts each playing, so leaving the room stops the rest of the notes. */
+    private var echoGen = 0
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Plays this round's notes, one after another. */
+    fun echoListen() {
+        if (phase != Phase.event || run.echo == null || echoPlaying) return
+        val r = run
+        if (!EchoChamber.listen(r)) {
+            Speech.announce("You've heard this round twice. Play it from memory.")
+            return
+        }
+        val notes = r.echo?.notes ?: return
+        persist()
+        bump()
+        echoPlaying = true
+        val gen = ++echoGen
+        // A moment first, so TalkBack's click isn't on the first note.
+        val start = 900L
+        notes.forEachIndexed { i, n ->
+            main.postDelayed({
+                if (echoGen == gen) { echoLit = n; Tones.echoNote(n) }
+            }, start + i * ECHO_GAP)
+        }
+        main.postDelayed({
+            if (echoGen == gen) {
+                echoLit = null
+                echoPlaying = false
+                Speech.announce("Your turn. ${notes.size} notes.")
+            }
+        }, start + notes.size * ECHO_GAP + 100)
+    }
+
+    /** One of the four note buttons. */
+    fun echoPress(note: Int) {
+        if (phase != Phase.event || run.echo == null || echoPlaying) return
+        Tones.echoNote(note)
+        val r = run
+        when (val result = EchoChamber.press(note, r) ?: return) {
+            is EchoChamber.Press.Right -> { persist(); bump() }
+            is EchoChamber.Press.RoundCleared -> {
+                val line = "Round ${result.nextRound} of ${EchoChamber.rounds}. The song grows: ${result.length} notes."
+                add("🎵 $line")
+                persist()
+                bump()
+                Speech.announce("Right! $line Press Play the notes.", 1.2)
+            }
+            is EchoChamber.Press.Wrong -> {
+                val left = result.missesLeft
+                Tones.echoGrowl(left)
+                val line = "Wrong note. Something growls in the dark, closer now. $left wrong note${if (left == 1) "" else "s"} left. The round starts over."
+                add("🎵 $line")
+                persist()
+                bump()
+                Speech.announce("$line Press Play the notes.", 1.4)
+            }
+            EchoChamber.Press.Monster -> {
+                echoGen++
+                Tones.echoGrowl(0)
+                val beast = EchoChamber.beast(r)
+                val line = "A third wrong note. The singing stops. Out of the dark comes the thing that was listening."
+                add("🎵 $line")
+                Combat.begin(r, beast).forEach { add(it) }
+                finish(Phase.fighting, "$line ${beast.name}, ${beast.hp} HP." + thirdEye(r))
+            }
+            is EchoChamber.Press.Won -> {
+                echoGen++
+                val out = EchoChamber.chest(r, dice, game.wallet)
+                add(out.message)
+                out.stat?.let { achievements.increment(it); achievements.check() }
+                finishQuietRoom(out.message + questFound(r, out.item, out.gold))
+            }
+        }
+    }
+
     // MARK: Helpers
 
     /** Short Combat Lines: the exchange in a few words. */
@@ -1414,6 +1502,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     companion object {
+        private const val ECHO_GAP = 750L
+
         /** Ends text with exactly one full stop. */
         fun sentence(text: String): String {
             val t = text.trim()
