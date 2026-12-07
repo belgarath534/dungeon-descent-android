@@ -157,6 +157,43 @@ class RunBotTest {
         assertTrue("a minion joined: ${r.foes.size} vs $foes", r.foes.size > foes || m.log.any { it.contains("⏱") || it.contains("impatient") })
     }
 
+    @Test fun answeringTheAbyssRhythm() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create("Drum", "Warrior", "Human", "Thief", "The Abyssal Deep", Difficulty.WANDERER))
+        val m = RunModel(game, game.characters.indexOfFirst { it.name == "Drum" }, resume = false)
+        val r = m.run
+        var guard = 0
+        while (m.phase != Phase.fighting && guard++ < 60) {
+            when {
+                m.levelUp != null -> m.continueAfterLevelUp()
+                r.skillChoices.isNotEmpty() -> m.pickSkill(r.skillChoices.first())
+                m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+                m.phase == Phase.floorCleared -> m.descend()
+                m.phase == Phase.shopping -> m.leaveShop()
+                else -> m.move("north")
+            }
+        }
+        assertTrue("a fight", m.phase == Phase.fighting)
+        // The Leviathan's fourth phase calls for the rhythm after the turn.
+        r.enemy?.let { it.hp = it.maxHp }
+        r.hp = r.maxHp
+        r.fight.rhythmDue = true
+        m.act(PlayerAction.defend)
+        assertTrue("the rhythm began", m.rhythm != null)
+        val looper = ShadowLooper.shadowMainLooper()
+        looper.idleFor(java.time.Duration.ofMillis(4000 + 3 * 800 + 500))
+        assertTrue("your turn to tap: ${m.rhythm}", m.rhythm == RunModel.RhythmStage.tap)
+        repeat(3) {
+            m.rhythmTap()
+            looper.idleFor(java.time.Duration.ofMillis(800))
+        }
+        looper.idleFor(java.time.Duration.ofMillis(500))
+        assertTrue("in time wins: ${m.rhythm}", m.rhythm == RunModel.RhythmStage.won)
+        looper.idleFor(java.time.Duration.ofSeconds(3))
+        assertTrue(m.rhythm == null)
+        m.act(PlayerAction.defend)
+    }
+
     /** Returns a problem, or null when the run ended or ran out of steps cleanly. */
     private fun play(game: GameModel, index: Int, rnd: Random, label: String): String? {
         val m = RunModel(game, index, resume = false)
@@ -165,12 +202,13 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} riddle ${m.riddle?.question} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
             when {
                 m.bossRetry != null -> m.acceptBossRetry(rnd.nextBoolean())
+                m.rhythm != null -> ShadowLooper.idleMainLooper(12, TimeUnit.SECONDS)
                 m.riddle != null -> m.answerRiddle(if (rnd.nextBoolean()) m.riddle!!.correct else rnd.nextInt(3))
                 m.hunterChoice -> if (rnd.nextInt(3) == 0) m.hunterFight() else m.hunterRun()
                 m.levelUp != null ->

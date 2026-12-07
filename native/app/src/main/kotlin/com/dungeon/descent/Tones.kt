@@ -47,6 +47,12 @@ object Tones {
         Sfx.play(R.raw.monster_growl, volume = when { missesLeft >= 2 -> 0.35f; missesLeft == 1 -> 0.65f; else -> 1f })
     }
 
+    /** A beat of the abyss's rhythm (160 Hz, like iOS). Your own taps answer more softly. */
+    fun abyssBeat(quiet: Boolean = false) {
+        val vol = if (quiet) 0.25 else 0.5
+        play(stereo(0.2, 0f) { t, i -> vol * min(1.0, i / 80.0) * min(1.0, (0.2 - t) * 40) * sin(2 * PI * 160 * t) })
+    }
+
     /** Builds [seconds] of 16-bit stereo; [pan] from -1 (left) to 1 (right). */
     private fun stereo(seconds: Double, pan: Float, wave: (t: Double, i: Int) -> Double): ShortArray {
         val n = (RATE * seconds).toInt()

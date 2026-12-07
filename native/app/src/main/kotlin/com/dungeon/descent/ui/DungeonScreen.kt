@@ -57,6 +57,21 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                 InfoText("${retry.boss} defeated you. Fight again from full strength for ${retry.penalty} gold?")
                 ButtonPair("Retry", { model.acceptBossRetry(true) }, "Give up", { model.acceptBossRetry(false) })
             }
+            model.rhythm != null -> {
+                Heading("🌊 Answer the Call")
+                val st = model.rhythm
+                InfoText(when (st) {
+                    RunModel.RhythmStage.listen -> "Listen…"
+                    RunModel.RhythmStage.beat -> "Beat ${model.rhythmBeat} of 3"
+                    RunModel.RhythmStage.tap -> "Now tap. Match the rhythm. ${model.rhythmTaps} of 3."
+                    RunModel.RhythmStage.won -> "You answered the call."
+                    else -> "You hesitated."
+                })
+                // One big button, the same stop for every tap.
+                ActionButton("Answer the Call", model::rhythmTap,
+                    spoken = "Answer the call. Tap three times to the rhythm",
+                    enabled = st == RunModel.RhythmStage.tap, primary = true)
+            }
             model.riddle != null -> {
                 val q = model.riddle!!
                 Heading("❓ The Boss Speaks")

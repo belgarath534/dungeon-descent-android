@@ -557,7 +557,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     // MARK: Fighting
 
     fun act(action: PlayerAction, bomb: Boolean = false) {
-        if (phase != Phase.fighting || riddle != null) return
+        if (phase != Phase.fighting || riddle != null || rhythm != null) return
         if (action == PlayerAction.defend && RunModifiers.noDefend(run)) { Speech.announce("Cannot defend in Berserk Mode."); return }
         if (action == PlayerAction.flee && !ClassTraits.canFlee(run)) {
             add("No Retreat — Berserkers cannot flee.")
@@ -1032,7 +1032,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun skillCost(s: Skill) = Skills.cost(s, run)
 
     fun useSkill(effect: String) {
-        if (riddle != null) return
+        if (riddle != null || rhythm != null) return
         if (phase != Phase.fighting) return
         val r = run
         val newSkill = effect !in r.skillsUsed
@@ -1424,6 +1424,74 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             else "Wrong answer. The boss is enraged. Its attack has increased by 25 percent.")
     }
 
+    // MARK: The abyss's rhythm (the Leviathan's fourth phase)
+
+    enum class RhythmStage { listen, beat, tap, won, lost }
+    var rhythm by mutableStateOf<RhythmStage?>(null); private set
+    /** Which beat is sounding (1 to 3) while [rhythm] is beat. */
+    var rhythmBeat by mutableIntStateOf(0); private set
+    var rhythmTaps by mutableIntStateOf(0); private set
+    private val tapTimes = mutableListOf<Double>()
+    private val rhythmTimeout = Runnable { if (rhythm == RhythmStage.tap) endRhythm(false) }
+
+    private fun startRhythm() {
+        achievements.increment("phase4Reached")
+        achievements.check()
+        rhythm = RhythmStage.listen
+        rhythmTaps = 0
+        tapTimes.clear()
+        Speech.announce("The abyss speaks. Listen to the three beats. Then tap the button three times to match the same rhythm.", 1.2)
+        for (i in 0 until Rhythm.beats) {
+            main.postDelayed({
+                if (rhythm != null) {
+                    rhythm = RhythmStage.beat
+                    rhythmBeat = i + 1
+                    Tones.abyssBeat()
+                }
+            }, (4000 + i * Rhythm.interval * 1000).toLong())
+        }
+        main.postDelayed({
+            if (rhythm != null) {
+                rhythm = RhythmStage.tap
+                Speech.announce("Now tap the button three times matching the same rhythm.")
+                main.postDelayed(rhythmTimeout, (Rhythm.tapTime * 1000).toLong())
+            }
+        }, (4000 + Rhythm.beats * Rhythm.interval * 1000 + 400).toLong())
+    }
+
+    /** The Answer the Call button. */
+    fun rhythmTap() {
+        if (rhythm != RhythmStage.tap || tapTimes.size >= Rhythm.beats) return
+        tapTimes += android.os.SystemClock.uptimeMillis() / 1000.0
+        rhythmTaps = tapTimes.size
+        Tones.abyssBeat(quiet = true)
+        if (tapTimes.size == Rhythm.beats) {
+            main.removeCallbacks(rhythmTimeout)
+            val won = Rhythm.matches(tapTimes)
+            main.postDelayed({ endRhythm(won) }, 300)
+        }
+    }
+
+    private fun endRhythm(won: Boolean) {
+        if (rhythm != RhythmStage.tap) return
+        rhythm = if (won) RhythmStage.won else RhythmStage.lost
+        val msg = Rhythm.resolve(run, won)
+        persist()
+        if (won) {
+            achievements.increment("rhythmWon")
+            achievements.check()
+            Speech.announce("You answered the call. Power surges through you. Plus 40 percent attack and plus 30 percent defense for 2 turns.")
+        } else {
+            Speech.announce("You hesitated. The abyss does not forgive. The Leviathan enrages. Its attacks grow 30 percent stronger.")
+        }
+        main.postDelayed({
+            rhythm = null
+            add(msg)
+            eventText = msg
+            bump()
+        }, 2000)
+    }
+
     // MARK: The boss timer
 
     /** Seconds left to bring the boss below half its HP; null when no timer runs. */
@@ -1747,6 +1815,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Speech.announce(movePrefix + spoken + (if (lowHp) " Warning: low HP." else "") + takeHunterLine(), if (screenChanges) 0.6 else 0.0)
         movePrefix = ""
         if (newPhase == Phase.exploring || newPhase == Phase.floorCleared) hunterAfterRoom()
+        if (newPhase == Phase.fighting && r.fight.rhythmDue && rhythm == null) startRhythm()
     }
 
     private fun track(r: Run, result: TurnResult) {
