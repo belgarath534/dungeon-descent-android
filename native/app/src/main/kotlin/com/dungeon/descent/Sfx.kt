@@ -28,7 +28,7 @@ object Sfx {
                 // A loop asked for before its sound was ready.
                 if (loopStream == 0 && loopRes != 0 && ids[loopRes] == id) loopStream = p.play(id, loopSides.first, loopSides.second, 2, -1, 1f)
             } }
-        for (res in listOf(R.raw.hunter_heartbeat, R.raw.hunter_jumpscare, R.raw.monster_growl, R.raw.monster_footstep, R.raw.jump_scare)) {
+        for (res in listOf(R.raw.hunter_heartbeat, R.raw.hunter_jumpscare, R.raw.monster_growl, R.raw.monster_footstep, R.raw.jump_scare, R.raw.ambient_whisper)) {
             ids[res] = pool!!.load(app, res, 1)
         }
     }

@@ -117,8 +117,9 @@ class RunBotTest {
         r.floor = 4
         r.devMedusa = true
         var guard = 0
-        while (!m.medusaChoice && guard++ < 60) {
+        while (!m.medusaChoice && guard++ < 300) {
             r.hp = r.maxHp
+            r.conductor = null  // Not the Conductor's hall: this is about Medusa.
             when {
                 m.levelUp != null -> m.continueAfterLevelUp()
                 r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
@@ -182,6 +183,42 @@ class RunBotTest {
         r.stalker = com.dungeon.descent.core.StalkerFloor(ex = 3, ey = 2)
         m.stalkerFight()
         assertTrue(m.phase == Phase.fighting && r.enemy?.name == "The Darkness Swallower" && r.stalker == null)
+    }
+
+    @Test fun crossingTheConductorsHall() {
+        val m = shadowRun("Quiet")
+        val r = m.run
+        r.floor = 4
+        com.dungeon.descent.core.ConductorHall.start(r)
+        m.wake()
+        val looper = ShadowLooper.shadowMainLooper()
+        var guard = 0
+        // Step only while the music plays, a second apart.
+        while (r.conductor != null && guard++ < 400) {
+            looper.idleFor(java.time.Duration.ofMillis(500))
+            if (r.conductor?.silent == false) m.conductorStep()
+        }
+        assertTrue("reached the door: ${m.log.take(3)}", r.conductor == null && m.log.any { it.contains("You reach the door") })
+        assertTrue(m.phase == Phase.exploring)
+    }
+
+    @Test fun theConductorHearsYouInTheSilence() {
+        val m = shadowRun("Loud")
+        val r = m.run
+        r.floor = 4
+        com.dungeon.descent.core.ConductorHall.start(r)
+        m.wake()
+        val looper = ShadowLooper.shadowMainLooper()
+        var guard = 0
+        while (r.conductor?.silent != true && guard++ < 200) looper.idleFor(java.time.Duration.ofMillis(200))
+        // Past the grace moment, then a step.
+        looper.idleFor(java.time.Duration.ofMillis(700))
+        assertTrue("the music stopped", r.conductor?.silent == true)
+        val hp = r.hp
+        m.conductorStep()
+        assertTrue(r.conductor?.caught == 1 && r.hp < hp)
+        assertTrue(m.log.any { it.contains("IT HEARD YOU") })
+        m.fleeDungeon()
     }
 
     @Test fun bossRiddleAndBossTimer() {
@@ -279,7 +316,7 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} stalker ${r.stalker} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} stalker ${r.stalker} conductor ${r.conductor} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(3)}; said ${m.eventText})"
@@ -289,6 +326,7 @@ class RunBotTest {
                 m.riddle != null -> m.answerRiddle(if (rnd.nextBoolean()) m.riddle!!.correct else rnd.nextInt(3))
                 m.hunterChoice -> if (rnd.nextInt(3) == 0) m.hunterFight() else m.hunterRun()
                 m.medusaChoice -> if (rnd.nextBoolean()) m.medusaRaise() else m.medusaLower()
+                r.conductor != null && m.phase == Phase.exploring -> { ShadowLooper.idleMainLooper(1100, TimeUnit.MILLISECONDS); if (!r.conductor!!.silent || rnd.nextInt(4) == 0) m.conductorStep() }
                 r.stalker != null && m.phase == Phase.exploring && r.stalker!!.distance <= 1 && rnd.nextInt(3) == 0 -> m.stalkerFight()
                 r.stalker != null && m.phase == Phase.exploring -> m.stalkerMove(listOf("north", "south", "east", "west").random(rnd))
                 m.levelUp != null ->

@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dungeon.descent.RunModel
 import com.dungeon.descent.RunModel.Phase
+import com.dungeon.descent.core.ConductorHall
 import com.dungeon.descent.core.EchoChamber
 import com.dungeon.descent.core.Item
 import com.dungeon.descent.core.Multiclass
@@ -98,7 +99,11 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
             Multiclass.choosing(r) -> ClassLevel(model)
             r.skillChoices.isNotEmpty() && model.phase != Phase.fighting -> SkillChoice(model)
             else -> when (model.phase) {
-                Phase.exploring -> if (r.stalker != null) StalkerPanel(model) else Exploring(model, onLeave)
+                Phase.exploring -> when {
+                    r.conductor != null -> ConductorPanel(model)
+                    r.stalker != null -> StalkerPanel(model)
+                    else -> Exploring(model, onLeave)
+                }
                 Phase.event -> if (r.echo != null) EchoPanel(model) else EventPanel(model)
                 Phase.fighting -> Fight(model)
                 Phase.floorCleared -> FloorCleared(model)
@@ -160,6 +165,17 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit) {
         spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
     ActionButton("Leave the dungeon", { model.fleeDungeon(); onLeave() },
         spoken = "Leave the dungeon and return to character list. Your run is saved.")
+}
+
+/** 12.1: the Conductor's hall. Step only while the music plays. */
+@Composable
+private fun ConductorPanel(model: RunModel) {
+    val h = model.run.conductor ?: return
+    Heading("🎻 The Conductor")
+    InfoText(h.status, spoken = "Step ${h.step} of ${h.length}. " + (if (h.silent) "Silence. Don't move. " else "The music plays. ") +
+        "Heard ${h.caught} of ${ConductorHall.catchesAllowed} times.", color = if (h.silent) Danger else Gold)
+    ActionButton("👣 Step Forward", model::conductorStep, spoken = "Step forward. Only while the music plays.", primary = true)
+    ActionButton("👂 Hold Still and Listen", model::conductorListen, spoken = "Hold still and listen. Doesn't move you. Says where you are.")
 }
 
 /** The Shadow World's stalker floor: reach the edge of the room three times, or turn and fight. */

@@ -16,9 +16,8 @@ import java.time.LocalTime
  * One dungeon run in progress (RunModel.swift). Saved after every action so it
  * survives the app being closed.
  *
- * Not here yet (each needs its own screen first): the
- * Conductor's hall, 3D Mode, the Time Descender's Clock, the Blacksmith and
- * Home in a run, guns and spells.
+ * Not here yet (each needs its own screen first): 3D Mode, the Time
+ * Descender's Clock, the Blacksmith and Home in a run, guns and spells.
  * The rules for all of them are in :core already.
  */
 class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boolean) {
@@ -75,7 +74,6 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add("Run resumed on floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}.")
             if (grown.isNotEmpty()) add("🔨 Your gear caught up with your other heroes: " + grown.joinToString(", ") + ".")
             saved.enemy?.let { e -> if (Medusa.isMedusa(e) && e.isDead) medusaChoice = true }
-            saved.stalker?.let { s -> Sfx.startLoop(R.raw.monster_growl, s.growlVolume.toFloat(), s.pan.toFloat()) }
             saved.hunter?.let { h ->
                 add(Hunter.line(h.dist))
                 hunterChoice = h.dist <= 2 && phase != Phase.fighting
@@ -201,6 +199,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         if (phase != Phase.exploring || hunterChoice) return
         if (run.stalker != null) { stalkerMove(dir); return }
+        if (run.conductor != null) { conductorStep(); return }
         if (!hunterMoves()) return
         movePrefix = "Moving $dir. "
         enterRoom()
@@ -208,11 +207,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     fun enterRoom() {
-        if (phase != Phase.exploring || run.stalker != null) return
+        if (phase != Phase.exploring || run.stalker != null || run.conductor != null) return
         val r = run
         val d = dice
         // The Shadow World: the Darkness Swallower finds you before the room does.
         if (StalkerFloor.shouldStart(r, d)) { startStalker(); return }
+        // 12.1: the Conductor's hall, in any dungeon.
+        if (ConductorHall.shouldStart(r, isBossFloor, d)) { startConductor(); return }
         r.roomsOnFloor += 1
         r.totalRooms += 1
         r.searched = false
@@ -1392,6 +1393,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** Leaves the dungeon with the run saved. */
     fun fleeDungeon() {
         Sfx.stopLoop()
+        conductorSleep()
         persist()
         game.saveNow()
     }
@@ -1890,6 +1892,172 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         finish(Phase.fighting, "You face the Darkness Swallower. ${e.hp} HP. It hits hard and adds 2 corruption per hit. Use Purge.")
     }
 
+    /** The dungeon screen is showing (opened, or the app came back): the stalker's growl and the Conductor's song carry on. */
+    fun wake() {
+        run.stalker?.let { s -> Sfx.startLoop(R.raw.monster_growl, s.growlVolume.toFloat(), s.pan.toFloat()) }
+        if (run.conductor != null) conductorWake()
+    }
+
+    // MARK: The Conductor (12.1)
+
+    /** Each verse's timers check this; bumping it cancels them. */
+    private var conductorClock = 0
+    private var conductorRunning = false
+    private var silentSince = 0L
+    private var conductorLastStep = 0L
+    private fun now() = android.os.SystemClock.uptimeMillis()
+
+    private fun startConductor() {
+        val h = ConductorHall.start(run)
+        val first = game.store.getItem(CONDUCTOR_MET) != "true"
+        game.store.setItem(CONDUCTOR_MET, "true")
+        add("🎻 A hall that wasn't there before. At the far end, something with its back to you is conducting a lullaby no one is playing.")
+        finish(Phase.exploring, "A hall that wasn't there before. At the far end, something is conducting a lullaby. The Conductor. " +
+            "The door out is ${h.length} steps away. Step forward only while the music plays. When it stops, don't move: it listens. " +
+            "If the song slows down and goes out of tune, it's about to stop, but not always.")
+        // The first time, its containment file.
+        if (first) {
+            add("📄 " + ConductorHall.files[0])
+            Speech.announce(ConductorHall.files[0], 9.0)
+        }
+        conductorRunning = false
+        // Time to hear all that before the first silence.
+        conductorWake(if (first) 22.0 else 12.0)
+    }
+
+    /** Starts (or restarts, after the app was closed) the song and its clock. */
+    fun conductorWake(extra: Double = 5.0) {
+        val h = run.conductor ?: return
+        if (conductorRunning) return
+        conductorRunning = true
+        conductorClock++
+        ConductorAudio.play(h.near, h.tempo)
+        // Closed the app in the silence: it lets the song start again.
+        if (h.silent) { h.silent = false; persist(); bump() }
+        conductorVerse(extra)
+    }
+
+    /** Leaving the dungeon screen: the song and its clock stop until you're back. */
+    fun conductorSleep() {
+        if (!conductorRunning) return
+        conductorRunning = false
+        conductorClock++
+        ConductorAudio.stop()
+    }
+
+    private fun conductorAfter(seconds: Double, then: () -> Unit) {
+        val tick = conductorClock
+        main.postDelayed({ if (conductorClock == tick && run.conductor != null) then() }, (seconds * 1000).toLong())
+    }
+
+    private fun conductorVerse(extra: Double = 0.0) {
+        val h = run.conductor ?: return
+        val v = h.verse(dice)
+        val dragSeconds = 1.8
+        conductorAfter(v.play + extra) {
+            if (!v.drag) { conductorSilence(v.silence); return@conductorAfter }
+            ConductorAudio.drag(dragSeconds)
+            conductorAfter(dragSeconds) {
+                if (v.stops) conductorSilence(v.silence)
+                else { ConductorAudio.recover(); conductorVerse() }
+            }
+        }
+    }
+
+    private fun conductorSilence(seconds: Double) {
+        val h = run.conductor ?: return
+        h.silent = true
+        silentSince = now()
+        persist()
+        bump()
+        ConductorAudio.pause()
+        // Something in the silence, so you know it's still there.
+        conductorAfter(minOf(1.6, seconds / 2)) { Sfx.play(R.raw.ambient_whisper, 0.35f) }
+        conductorAfter(seconds) {
+            val g = run.conductor ?: return@conductorAfter
+            g.silent = false
+            persist()
+            bump()
+            // Picks up where it stopped (or the close song, if you got there).
+            ConductorAudio.play(g.near, g.tempo)
+            conductorVerse()
+        }
+    }
+
+    private fun conductorEnd() {
+        conductorRunning = false
+        conductorClock++
+        ConductorAudio.stop()
+    }
+
+    /** A step toward the door. */
+    fun conductorStep() {
+        val h = run.conductor ?: return
+        if (phase != Phase.exploring) return
+        // 12.2: one step a second at most.
+        if (now() - conductorLastStep < ConductorHall.stepGap * 1000) {
+            Speech.announce("Slowly.", latest = true)
+            return
+        }
+        conductorLastStep = now()
+        val r = run
+        // A step right as the music stops still counts as in time.
+        val forgiven = h.silent && now() - silentSince < ConductorHall.grace * 1000
+        if (forgiven) h.silent = false
+        val wasNear = h.near
+        val out = h.move()
+        if (forgiven) h.silent = true
+        when (out) {
+            ConductorHall.Outcome.moved ->
+                if (h.near && !wasNear) {
+                    if (!h.silent) ConductorAudio.play(true, h.tempo)
+                    add("🎻 The song changes. You're close to it now.")
+                    finish(Phase.exploring, "The song changes. You're close now. ${h.left} steps to the door.")
+                } else {
+                    finish(Phase.exploring, if (h.left == 1) "1 step to the door." else "${h.left} steps to the door.")
+                }
+            ConductorHall.Outcome.caught -> {
+                Sfx.play(R.raw.jump_scare)
+                val dmg = ConductorHall.heard(r)
+                val left = ConductorHall.catchesAllowed - h.caught
+                add("💀 IT HEARD YOU. $dmg damage. You're dragged back to step ${h.step}.")
+                finish(Phase.exploring, "It heard you. $dmg damage, and you're dragged back. ${h.left} steps to the door. " +
+                    if (left == 1) "Once more and it keeps you." else "$left more and it keeps you.")
+            }
+            ConductorHall.Outcome.taken -> {
+                conductorEnd()
+                Sfx.play(R.raw.hunter_jumpscare)
+                val (damage, gold) = ConductorHall.taken(r)
+                val lost = if (gold > 0) ", and $gold gold is gone." else "."
+                add("💀 The Conductor turns around. Everything goes quiet. You wake up outside the hall. $damage damage$lost")
+                finish(Phase.exploring, "The Conductor turns around. Everything goes quiet. You wake up outside the hall, humming its song. $damage damage$lost")
+            }
+            ConductorHall.Outcome.escaped -> {
+                conductorEnd()
+                val (gold, item) = ConductorHall.escaped(r, game.wallet, dice)
+                val pages = game.store.getItem(CONDUCTOR_PAGES)?.toIntOrNull() ?: 0
+                var page = ""
+                if (pages < ConductorHall.files.size - 1) {
+                    page = ConductorHall.files[pages + 1]
+                    game.store.setItem(CONDUCTOR_PAGES, (pages + 1).toString())
+                }
+                add("✨ You reach the door. The music stops behind you, and does not start again. $gold gold.")
+                item?.let { add("📦 Found: ${it.name}!") }
+                if (page.isNotEmpty()) add("📄 $page")
+                finish(Phase.exploring, "You reach the door. The music stops behind you, and does not start again. $gold gold" +
+                    (item?.let { " and ${it.name}" } ?: "") + "." + if (page.isEmpty()) "" else " A page of its containment file was by the door.")
+                if (page.isNotEmpty()) Speech.announce(page, 6.0)
+            }
+        }
+    }
+
+    /** Holding still on purpose: says where you are. */
+    fun conductorListen() {
+        val h = run.conductor ?: return
+        Speech.announce(if (h.silent) "Silence. Don't move. Step ${h.step} of ${h.length}."
+            else "The music is playing. Step ${h.step} of ${h.length}. ${h.left} to the door.")
+    }
+
     // MARK: Medusa
 
     /** Medusa is down: raise the shield or lower it. */
@@ -1983,6 +2151,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     companion object {
         private const val ECHO_GAP = 750L
+        private const val CONDUCTOR_MET = "swift_conductor_met"
+        private const val CONDUCTOR_PAGES = "swift_conductor_pages"
 
         /** Ends text with exactly one full stop. */
         fun sentence(text: String): String {

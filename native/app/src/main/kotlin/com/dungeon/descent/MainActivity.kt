@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
         openEndless.value = intent?.getBooleanExtra(OPEN_ENDLESS, false) == true
         Speech.attach(window.decorView)
         Sfx.attach(this)
+        ConductorAudio.attach(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -102,7 +103,7 @@ class MainActivity : ComponentActivity() {
                             EndlessScreen(game, onBegin = ::beginEndless, onBack = back)
                         }
                         is Screen.Dungeon -> key(s) {
-                            val model = remember { RunModel(game, s.index, s.resume).also { current = it } }
+                            val model = remember { RunModel(game, s.index, s.resume).also { current = it; it.wake() } }
                             val leave = {
                                 model.fleeDungeon()
                                 game.refresh()
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
         game.afk.inForeground = true
         game.afk.catchUp()
         game.afk.startTicking()
+        current?.wake()
     }
 
     /** Leaving the app (home button, a call, the app switcher) saves the run and the store to disk. */
