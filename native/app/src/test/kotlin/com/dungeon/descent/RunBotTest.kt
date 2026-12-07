@@ -386,6 +386,54 @@ class RunBotTest {
         assertTrue(!m.showingHome)
     }
 
+    @Test fun choosingASubclassAtLevelFive() {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create("Path", "Warrior", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
+        val m = RunModel(game, game.characters.indexOfFirst { it.name == "Path" }, resume = false)
+        val r = m.run
+        val Subclasses = com.dungeon.descent.core.Subclasses
+        var guard = 0
+        // Each level-up asks which class it goes to (multiclassing): keep it all in one class.
+        while (!Subclasses.pending(r) && guard++ < 40) {
+            if (Multiclass.choosing(r)) m.takeClassLevel(r.cls) else com.dungeon.descent.core.Progression.gainXP(r, 200)
+        }
+        assertTrue("level 5 asks for a path", Subclasses.pending(r))
+        val pick = Subclasses.options(r.cls).first()
+        m.chooseSubclass(pick.id)
+        assertTrue(r.subclass == pick.id && !Subclasses.pending(r))
+    }
+
+    @Test fun theGamblersSpirit() {
+        val m = shadowRun("Dice")
+        val r = m.run
+        r.floorStats.goldStart = r.gold
+        r.gold += 1_000
+        m.game.wallet.addGold(1_000)
+        r.inventory.add(com.dungeon.descent.core.Item(name = "Gambler's Spirit", icon = "🎲", type = "gamblers-spirit", desc = ""))
+        m.useItem(r.inventory.size - 1)
+        assertTrue(m.gambling && r.gamblerUsed)
+        // Keep it: back in the bag, and still usable.
+        m.gamble(false)
+        assertTrue(!m.gambling && !r.gamblerUsed && r.inventory.any { it.type == "gamblers-spirit" })
+        m.useItem(r.inventory.indexOfFirst { it.type == "gamblers-spirit" })
+        val before = r.gold
+        m.gamble(true)
+        assertTrue("won 1000 or lost 500: ${r.gold - before}", r.gold - before == 1_000 || r.gold - before == -500)
+    }
+
+    @Test fun theSecurityRoomRunsOutOfTime() {
+        val m = shadowRun("Camera")
+        val index = m.game.characters.indexOfFirst { it.name == "Camera" }
+        m.run.pendingEvent = "shadow-security-east"
+        m.fleeDungeon()
+        val back = RunModel(m.game, index, resume = true)
+        assertTrue("reopens on the event", back.phase == Phase.event && back.pendingEvent != null)
+        val hp = back.run.hp
+        ShadowLooper.idleMainLooper(30, TimeUnit.SECONDS)
+        assertTrue("time ran out: ${back.log.take(2)}", back.phase != Phase.event && back.run.pendingEvent == null)
+        assertTrue("and it hurt", back.run.hp < hp)
+    }
+
     @Test fun bossRiddleAndBossTimer() {
         val game = GameModel(RuntimeEnvironment.getApplication())
         game.create(PlayerCharacter.create("Sphinx", "Paladin", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER))
@@ -489,7 +537,7 @@ class RunBotTest {
         for (step in 0 until 1500) {
             val r = m.run
             if (m.phase == Phase.victory || m.phase == Phase.defeat) return null
-            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} stalker ${r.stalker} conductor ${r.conductor} clock ${m.clockTicking} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
+            val state = "${m.phase} floor ${r.floor} room ${r.roomsOnFloor} hp ${r.hp} enemy ${r.enemy?.hp} lvl ${m.levelUp} choices ${r.skillChoices} retry ${m.bossRetry != null} gold ${r.gold} bag ${r.inventory.size} sp ${r.sp} hunter ${r.hunter?.dist} choose ${m.hunterChoice} medusa ${m.medusaChoice} stalker ${r.stalker} conductor ${r.conductor} clock ${m.clockTicking} sub ${r.subclass} gamble ${m.gambling} riddle ${m.riddle?.question} rhythm ${m.rhythm} echo ${r.echo} playing ${m.echoPlaying}"
             same = if (state == last) same + 1 else 0
             last = state
             if (same > 40) return "$label: stuck at step $step: $state (echo ${r.echo}, event ${m.pendingEvent?.id}: ${m.pendingEvent?.choices}; log ${m.log.take(8)}; said ${m.eventText})"
@@ -506,6 +554,9 @@ class RunBotTest {
                 m.levelUp != null ->
                     if (r.levelPoints > 0 && rnd.nextBoolean()) m.spend(Progression.Stat.entries.random(rnd)) else m.continueAfterLevelUp()
                 Multiclass.choosing(r) -> m.takeClassLevel(Multiclass.classes(r).random(rnd))
+                com.dungeon.descent.core.Subclasses.pending(r) && m.phase != Phase.fighting ->
+                    m.chooseSubclass(com.dungeon.descent.core.Subclasses.options(com.dungeon.descent.core.Subclasses.pendingClass(r)!!).random(rnd).id)
+                m.gambling -> m.gamble(rnd.nextBoolean())
                 r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.random(rnd))
                 else -> when (m.phase) {
                     Phase.exploring -> when (rnd.nextInt(10)) {

@@ -73,6 +73,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add("Run resumed on floor ${saved.floor}. HP ${saved.hp} of ${saved.maxHp}.")
             if (grown.isNotEmpty()) add("🔨 Your gear caught up with your other heroes: " + grown.joinToString(", ") + ".")
             saved.enemy?.let { e -> if (Medusa.isMedusa(e) && e.isDead) medusaChoice = true }
+            ShadowEvents.securityDirection(saved.pendingEvent)?.let { startSecurityRoom(it) }
             saved.enemy?.takeIf { TimeDescender.isClock(it) && saved.inCombat }?.let {
                 if (TimeDescender.hasChronoArmor(saved)) clockWindow = true else clockCycle(3.0)
             }
@@ -336,10 +337,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             }
             Rooms.Outcome.event -> {
                 val ev = Encounters.rollEvent(r, d)
-                if (ev != null && ShadowEvents.securityDirection(ev.id) == null) {
+                if (ev != null) {
                     r.pendingEvent = ev.id
                     add("$label ${ev.title} — ${ev.text}")
                     finish(Phase.event, spoken + " Special event: ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
+                    ShadowEvents.securityDirection(ev.id)?.let { startSecurityRoom(it) }
                 } else {
                     add("$label $roomText")
                     finishQuietRoom(spoken)
@@ -1171,8 +1173,9 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         val item = r.inventory.getOrNull(index) ?: return
         if (item.type == "spell-scroll") { readScroll(index); return }
-        if (item.type == "gamblers-spirit" || item.type == "music-player") {
-            Speech.announce("${item.name} can't be used in this version yet.")
+        if (item.type == "gamblers-spirit") { startGamble(index); return }
+        if (item.type == "music-player") {
+            Speech.announce("The Music Player comes to Android with the game's music.")
             return
         }
         val isReveal = item.id == "scroll-reveal"
@@ -2069,6 +2072,99 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val h = run.conductor ?: return
         Speech.announce(if (h.silent) "Silence. Don't move. Step ${h.step} of ${h.length}."
             else "The music is playing. Step ${h.step} of ${h.length}. ${h.left} to the door.")
+    }
+
+    // MARK: Subclasses
+
+    /** Level 5: choose a path (a multiclass hero's second class chooses at its own level 5). */
+    fun chooseSubclass(id: String) {
+        val cls = Subclasses.pendingClass(run) ?: return
+        val sub = Subclasses.options(cls).firstOrNull { it.id == id } ?: return
+        val r = run
+        val lines = Subclasses.choose(r, id)
+        if (lines.isEmpty()) return
+        lines.forEach { add(it) }
+        Spells.startingScrolls(r, dice)?.let { add(it) }
+        journal("Chose the ${sub.name} subclass.")
+        persist()
+        bump()
+        Speech.announce("Subclass chosen. ${sub.name}. ${sub.desc} Passive: ${sub.passive}")
+    }
+
+    // MARK: The Security Room
+
+    private var securityGen = 0
+
+    /** The growl from the Darkness Swallower's camera, on its side, and the clock. It waits for the room's announcement first. */
+    private fun startSecurityRoom(dir: Compass) {
+        val gen = ++securityGen
+        var left = ShadowEvents.securitySeconds.toInt() + 8
+        val pan = when (dir) { Compass.east -> 0.9f; Compass.west -> -0.9f; else -> 0f }
+        // Ahead is louder than behind, so the two can be told apart.
+        val vol = if (dir == Compass.south) 0.55f else 0.9f
+        main.postDelayed({ if (gen == securityGen) Sfx.play(R.raw.monster_growl, vol, pan) }, 500)
+        val tick = object : Runnable {
+            override fun run() {
+                if (gen != securityGen || phase != Phase.event || ShadowEvents.securityDirection(run.pendingEvent) != dir) return
+                left -= 1
+                if (left % 4 == 0) Sfx.play(R.raw.monster_growl, vol, pan)
+                if (left == 10) Speech.announce("10 seconds remaining.")
+                if (left == 5) Speech.announce("5 seconds. Hurry.")
+                if (left <= 0) { chooseEvent(-1); return }
+                main.postDelayed(this, 1000)
+            }
+        }
+        main.postDelayed(tick, 1000)
+    }
+
+    // MARK: The Gambler's Spirit
+
+    /** The coin is in your hand: flip it or keep it. */
+    var gambling by mutableStateOf(false); private set
+
+    /** Once per run, outside a fight. */
+    private fun startGamble(index: Int) {
+        if (run.gamblerUsed) { Speech.announce("Gambler's Spirit already used this run."); return }
+        if (run.inCombat) { Speech.announce("Cannot gamble during combat."); return }
+        run.gamblerUsed = true
+        run.inventory.removeAt(index)
+        persist()
+        gambling = true
+        val stake = Gambler.stake(run)
+        Speech.announce(if (stake == 0) "Gambler's Spirit. You haven't earned gold on this floor yet. Keep it for later."
+            else "Gambler's Spirit. Bet the $stake gold you earned this floor. Win, plus $stake. Lose, minus ${stake / 2}.", 0.4)
+    }
+
+    /** 12.2: a coin flip on this floor's gold, or walk away and keep the spirit for later. */
+    fun gamble(roll: Boolean) {
+        if (!gambling) return
+        gambling = false
+        val r = run
+        if (!roll) {
+            r.gamblerUsed = false
+            r.inventory.add(Item(name = "Gambler's Spirit", icon = "🎲", type = "gamblers-spirit",
+                desc = "Once per run, outside a fight: bet the gold you earned this floor (up to ${Gambler.MAX_STAKE}) on a coin flip. Win, it doubles. Lose, half of it is gone."))
+            persist()
+            bump()
+            Speech.announce("You keep the Gambler's Spirit for later.")
+            return
+        }
+        val stake = Gambler.stake(r)
+        val won = dice.chance(0.5)
+        val change = Gambler.change(stake, won)
+        r.gold += change
+        if (change > 0) game.wallet.addGold(change) else if (change < 0) game.wallet.spendGold(-change)
+        persist()
+        bump()
+        if (won) {
+            add("🎲 Gambler's Spirit — HEADS! +$change gold.")
+            eventText = "🎲 Gambler's Spirit — Fortune smiles. Your $stake gold doubled!"
+            Speech.announce("Gambler's Spirit. You won. Plus $change gold.")
+        } else {
+            add("🎲 Gambler's Spirit — TAILS. ${-change} gold lost.")
+            eventText = "🎲 Gambler's Spirit — The coin was cruel. You lost ${-change} gold."
+            Speech.announce("Gambler's Spirit. You lost. ${-change} gold gone.")
+        }
     }
 
     // MARK: Home

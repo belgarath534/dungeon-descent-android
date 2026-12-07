@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,8 @@ import com.dungeon.descent.core.EchoChamber
 import com.dungeon.descent.core.Item
 import com.dungeon.descent.core.Multiclass
 import com.dungeon.descent.core.StalkerFloor
+import com.dungeon.descent.core.Subclasses
+import com.dungeon.descent.core.Gambler
 import com.dungeon.descent.core.PlayerAction
 import com.dungeon.descent.core.Progression
 import com.dungeon.descent.core.Run
@@ -94,6 +97,15 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
                     spoken = "Answer the call. Tap three times to the rhythm",
                     enabled = st == RunModel.RhythmStage.tap, primary = true)
             }
+            model.gambling -> {
+                val stake = Gambler.stake(r)
+                Heading("🎲 Gambler's Spirit")
+                InfoText("Bet the $stake gold you earned this floor on a coin flip. Win, it doubles (+$stake). Lose, half of it is gone (-${stake / 2}).")
+                ActionButton("🎲 Flip the Coin", { model.gamble(true) },
+                    spoken = if (stake == 0) "Flip the coin. You haven't earned gold on this floor yet." else "Flip the coin for $stake gold", primary = true)
+                ActionButton("Keep It for Later", { model.gamble(false) })
+            }
+            Subclasses.pending(r) && model.phase != Phase.fighting -> SubclassChoice(model)
             model.medusaChoice -> {
                 Heading("🐍 Medusa Falls")
                 InfoText("She is down. Her eyes are still closed. Raise the shield and end it, or lower it and wait.")
@@ -195,6 +207,27 @@ private fun Exploring(model: RunModel, onLeave: () -> Unit, onSpells: (SpellPage
         spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
     ActionButton("Leave the dungeon", { model.fleeDungeon(); onLeave() },
         spoken = "Leave the dungeon and return to character list. Your run is saved.")
+}
+
+/** Level 5: the subclass, a permanent choice for the run (SubclassOverlay). */
+@Composable
+private fun SubclassChoice(model: RunModel) {
+    val r = model.run
+    val cls = Subclasses.pendingClass(r) ?: r.cls
+    val options = Subclasses.options(cls)
+    val second = cls != r.cls
+    LaunchedEffect(cls) {
+        if (options.size >= 2) Speech.announce("Level 5 reached. Choose your subclass as a ${Multiclass.name(cls)}. " +
+            options.mapIndexed { i, o -> "Option ${i + 1}: ${o.name}. ${o.desc}." }.joinToString(" "), 0.8)
+    }
+    Heading("Choose Your Path")
+    InfoText(if (second) "Your ${Multiclass.name(cls)} training reaches level 5. Choose its path. Your ${Multiclass.name(r.cls)} path stays. This choice is permanent for this run."
+        else "You are a ${Multiclass.name(r.cls)}. Your training diverges at level 5. This choice is permanent for this run.")
+    for (sub in options) {
+        ActionButton("${sub.icon} ${sub.name}", { model.chooseSubclass(sub.id) },
+            spoken = "${sub.name}. ${sub.desc}. Passive: ${sub.passive}. Press to choose this subclass.")
+        InfoText("${sub.desc} Passive: ${sub.passive}", color = Dim)
+    }
 }
 
 enum class SpellPage { cast, shop, book }
