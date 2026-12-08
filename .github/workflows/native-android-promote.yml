@@ -1,0 +1,27 @@
+# Moves a native Android version that's already on Internal testing to
+# production (Leo's go-ahead, Dec 2026). Nothing is rebuilt or uploaded.
+# Runs when this file changes on claude/native-android; edit VERSION_CODE to
+# promote another version.
+name: Native Android promote
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/native-android]
+    paths: [.github/workflows/native-android-promote.yml]
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Internal testing → production
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS }}
+          VERSION_CODE: "1006"
+          TRACK: production
+          NOTES: "Dungeon Descent 12.5 is rebuilt as a native Android app: faster, smoother, and fully TalkBack friendly. Your old save carries over: the game offers to import it the first time you open it. Also new: Player Graves, Endless Rivals, and Google Play Games achievements."
+        run: |
+          pip install --quiet google-auth requests
+          python3 tools/play-promote.py
