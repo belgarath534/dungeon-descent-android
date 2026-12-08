@@ -65,6 +65,8 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play)
     implementation(libs.googleid)
+    // Play Games and sign-in ask for old Fragment versions; release lint needs 1.3+ for registerForActivityResult.
+    implementation(libs.fragment)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.work.testing)
