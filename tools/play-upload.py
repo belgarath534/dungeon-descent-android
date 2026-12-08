@@ -19,10 +19,11 @@ def ok(r, what):
         sys.exit(f"{what} -> {r.status_code}: {r.text[:600]}")
     return r.json() if r.content else {}
 
-edit = ok(s.post(f"{api}/edits"), "open an edit")["id"]
+edit = ok(s.post(f"{api}/edits", timeout=120), "open an edit")["id"]
 with open(AAB, "rb") as f:
     b = ok(s.post(f"{up}/edits/{edit}/bundles", params={"uploadType": "media"},
-                  headers={"Content-Type": "application/octet-stream"}, data=f.read()), "upload the bundle")
+                  headers={"Content-Type": "application/octet-stream"}, data=f.read(),
+                  timeout=1800), "upload the bundle")  # the native app is ~370 MB with its music pack
 code = b["versionCode"]
 print(f"Uploaded versionCode {code}.")
 ok(s.put(f"{api}/edits/{edit}/tracks/{TRACK}", json={"track": TRACK, "releases": [
