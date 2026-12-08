@@ -80,6 +80,30 @@ class GameModel(ctx: Context) {
         refresh()
     }
 
+    // The old Android app's save (importWebSave on iOS)
+
+    private val importPrefs get() = context.getSharedPreferences("web_import", Context.MODE_PRIVATE)
+    /** True until the player has imported or skipped the old app's save once. */
+    val shouldOfferWebImport get() = !importPrefs.getBoolean("done", false)
+    fun skipWebImport() = importPrefs.edit().putBoolean("done", true).apply()
+
+    /** Replaces this app's save with the old app's; native runs in progress go with the characters they belong to. */
+    fun importWebSave(data: Map<String, String>) {
+        importSave(data.filterKeys { !it.startsWith("dd_swift_") && !it.startsWith("dd_native_") })
+        skipWebImport()
+        saveNow()
+    }
+
+    /** What an old save holds, for the question: "3 characters, 1200 gold." */
+    fun summarizeWebSave(data: Map<String, String>): String {
+        val probe = com.dungeon.descent.core.MemoryStore(data)
+        val chars = CharacterRoster(probe).characters
+        val gold = Wallet(probe).gold
+        return "${chars.size} character${if (chars.size == 1) "" else "s"}" +
+            (if (chars.isNotEmpty()) " (" + chars.take(6).joinToString(", ") { it.name } + (if (chars.size > 6) ", and more" else "") + ")" else "") +
+            ", $gold gold."
+    }
+
     /** The shared Realtime Database by path (PvP rooms, presence); tests use one in memory. */
     var tree: LiveTree = FirebaseTree(this)
 

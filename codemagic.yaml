@@ -52,6 +52,42 @@ workflows:
         credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
         track: production
 
+  # ---- The native Android app (Kotlin, in native/) ----
+  # Started by hand in Codemagic on the claude/native-android branch. It goes to
+  # the Internal testing track only, never to players: promote it to production
+  # in the Play Console once it has been tried on a phone.
+  native-android-internal:
+    name: Dungeon Descent native Android (Internal testing)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      java: 21
+      android_signing:
+        - dungeon-descent-android
+      groups:
+        - google_credentials
+    scripts:
+      - name: Android SDK 37.2
+        script: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Game rule tests
+        script: |
+          cd native
+          chmod +x gradlew
+          ./gradlew :core:test --no-daemon
+      - name: Build the signed app bundle
+        script: |
+          cd native
+          # Above the old app's numbers (74), and higher on every build.
+          export VERSION_CODE=$((1000 + BUILD_NUMBER))
+          ./gradlew :app:bundleRelease --no-daemon
+    artifacts:
+      - native/app/build/outputs/bundle/release/*.aab
+    publishing:
+      google_play:
+        credentials: $GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
+
   # ---- Accessible Backrooms for Android ----
   # These live here because this Codemagic app holds the Google Play login
   # (google_credentials). They fetch the Accessible Backrooms repository

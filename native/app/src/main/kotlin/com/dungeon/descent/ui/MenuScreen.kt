@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.dp
 import com.dungeon.descent.GameModel
 import com.dungeon.descent.Speech
+import com.dungeon.descent.WebSaveImporter
 import com.dungeon.descent.core.PlayerCharacter
 
 /** The character list: the first screen. */
@@ -35,6 +36,16 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
     // Which characters have a run waiting: read once per change of the list, not every frame.
     val saved = remember(chars) { chars.indices.associateWith { game.savedRun(it) } }
     var deleting by remember { mutableStateOf<Int?>(null) }
+    // The old Android app's save, offered once (iOS asks the same about the web version's).
+    var oldSave by remember { mutableStateOf<Map<String, String>?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (game.shouldOfferWebImport) WebSaveImporter(context).read { data ->
+            if (data.isEmpty() || (data[com.dungeon.descent.core.StoreKey.globalGold] == null &&
+                    com.dungeon.descent.core.CharacterRoster(com.dungeon.descent.core.MemoryStore(data)).characters.isEmpty())) game.skipWebImport()
+            else { oldSave = data; Speech.announce("Your save from the old Dungeon Descent app was found. Import it?") }
+        }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Heading("Dungeon Descent", big = true)
@@ -150,6 +161,18 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("⚙ Settings", onSettings, spoken = "Settings: audio, accessibility, gameplay and 3D Mode")
     }
 
+    oldSave?.let { data ->
+        AlertDialog(
+            onDismissRequest = { oldSave = null },
+            title = { Text("Import your save from the old app?") },
+            text = { Text("Found on this phone: ${game.summarizeWebSave(data)} Importing replaces what's in this version. You can do it later from Settings.") },
+            confirmButton = { TextButton({
+                game.importWebSave(data); oldSave = null
+                Speech.announce("Save imported. ${game.characters.size} characters ready.")
+            }) { Text("Import") } },
+            dismissButton = { TextButton({ game.skipWebImport(); oldSave = null; Speech.announce("Not imported. You can import it later from Settings.") }) { Text("Not now") } },
+        )
+    }
     deleting?.let { i ->
         val name = chars.getOrNull(i)?.name ?: return@let
         AlertDialog(

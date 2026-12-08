@@ -141,6 +141,31 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
         ActionButton("Privacy Policy", { uri.openUri("https://dungen-descent.org/privacy") }, spoken = "Privacy Policy, opens in your browser")
         ActionButton("Terms of Service", { uri.openUri("https://dungen-descent.org/terms") }, spoken = "Terms of Service, opens in your browser")
 
+        Heading("📥 Old App Save")
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var looking by remember { mutableStateOf(false) }
+        var found by remember { mutableStateOf<Map<String, String>?>(null) }
+        ActionButton(if (looking) "Looking for a save from the old app…" else "📥 Import Old App Save", {
+            looking = true
+            com.dungeon.descent.WebSaveImporter(ctx).read { data ->
+                looking = false
+                if (data.isEmpty()) Speech.announce("There's no save from the old Dungeon Descent app on this phone.")
+                else { found = data; Speech.announce("Found a save from the old app. Import it?") }
+            }
+        }, spoken = "Import your save from the old Dungeon Descent app", enabled = !looking)
+        found?.let { data ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { found = null },
+                title = { Text("Import your save from the old app?") },
+                text = { Text("Found on this phone: ${game.summarizeWebSave(data)} Importing replaces what's in this version.") },
+                confirmButton = { androidx.compose.material3.TextButton({
+                    game.importWebSave(data); found = null
+                    Speech.announce("Save imported. ${game.characters.size} characters ready.")
+                }) { Text("Import") } },
+                dismissButton = { androidx.compose.material3.TextButton({ found = null; Speech.announce("Not imported.") }) { Text("Cancel") } },
+            )
+        }
+
         Heading("⚠ Reset Game")
         var confirming by remember { mutableStateOf(false) }
         ActionButton("Reset Everything", { confirming = true; Speech.announce("Reset all progress? This cannot be undone.") },
