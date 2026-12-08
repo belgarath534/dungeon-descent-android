@@ -10,6 +10,10 @@ android {
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
+    // Only the game's languages: Google Play refused the bundle over the libraries' Arabic texts
+    // ("One or more of the languages are not supported for translation: ar").
+    androidResources { localeFilters += listOf("en", "pt") }
+
     defaultConfig {
         // The same app as the Capacitor one on Google Play, so it installs as an update.
         applicationId = "com.dungeon.descent"
