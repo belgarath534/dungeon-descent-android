@@ -1210,6 +1210,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (Spirits.awake(r)?.let { it.rarity != "starter" } == true) quest(r, "rarespirit")
         achievements.record(GameEvent.RunWon(r, r.diedThisRun, System.currentTimeMillis() / 1000.0 - r.startedAt))
         add("Victory! You have conquered ${r.dungeon}.")
+        game.postLegend("victory", mapOf("dungeon" to r.dungeon, "difficulty" to r.difficulty.id, "cls" to r.cls))
         Spirits.victoryReward(r, earnedSpirits, dice)?.let { sp ->
             earnSpirit(sp.id)
             add("✦ Rare Spirit Unlocked: ${sp.icon} ${sp.name}! Saved forever.")

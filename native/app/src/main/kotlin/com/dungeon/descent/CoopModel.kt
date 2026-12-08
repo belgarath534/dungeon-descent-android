@@ -123,6 +123,8 @@ class CoopModel(private val game: GameModel, private val dice: Dice = SystemDice
             if (!ok) { say("Couldn't create the room. Check your connection."); return@set }
             stage = Stage.lobby
             Sfx.named("sfx-confirm")
+            // 12.2.1: Dungeon Descent Chat's #co-op-rooms hears about it, so others can join.
+            game.postLegend("coop", mapOf("code" to c, "dungeon" to dungeon, "raid" to (raid != null)))
             val spaced = c.toList().joinToString(" ")
             say(if (raid != null) "Raid room created: ${raid.name}. Your code is $spaced. Invite up to four friends, then press Start."
                 else "Room created. Your code is $spaced. Share it with up to four friends, then press Start when everyone is ready.")

@@ -65,6 +65,11 @@ fun QuestsScreen(game: GameModel, back: () -> Unit) {
                 val all = AchievementBook.all
                 val n = all.count { it.id in unlocked }
                 InfoText("$n of ${all.size} unlocked, ${if (all.isEmpty()) 0 else (n * 100.0 / all.size).roundToInt()}% complete.", color = Gold)
+                var gpg by remember { mutableStateOf(com.dungeon.descent.PlayGames.signedIn) }
+                if (gpg) ActionButton("🎮 Google Play achievements", { com.dungeon.descent.PlayGames.showAchievements() }, spoken = "Open your achievements in Google Play Games")
+                else ActionButton("🎮 Sign in to Google Play Games", {
+                    com.dungeon.descent.PlayGames.signIn { ok -> gpg = ok; Speech.announce(if (ok) "Signed in to Google Play Games. Your achievements are on Google Play now." else "Google Play Games sign-in didn't finish.") }
+                }, spoken = "Sign in to Google Play Games, so achievements unlock on Google Play too")
                 for (a in all.take(visible)) {
                     val earned = a.id in unlocked
                     InfoText("${if (earned) a.icon else "🔒"} ${a.name}${if (earned) " ✓" else ""}\n${a.desc}" + if (earned) "" else "\n🔓 ${a.hint}",

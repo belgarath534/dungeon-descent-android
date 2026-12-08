@@ -34,6 +34,7 @@ class GameModel(ctx: Context) {
         wallet.onChange = { refresh() }
         achievements.onUnlock = { list ->
             HighScore.add("achievements", 250 * list.size, store)
+            PlayGames.unlock(list)
             for (a in list) Speech.announce("Achievement unlocked: ${a.name}. ${a.desc} Plus ${a.gold} gold and ${a.trophies} troph${if (a.trophies == 1) "y" else "ies"}.")
         }
         achievements.onEvent = { e ->
@@ -245,6 +246,19 @@ class GameModel(ctx: Context) {
 
     val afk by lazy { afkStarted = true; AFKModel(this) }
     private var afkStarted = false
+
+    /** Dungeon Descent Chat's #hall-of-legends (GameModel.postLegend). */
+    fun postLegend(event: String, info: Map<String, Any?> = emptyMap()) = Account.postLegend(event, info)
+
+    /** Endless Descent and The Spire post each new milestone once (every 25
+     *  and every 10 floors), remembered on this device. */
+    fun postFloorLegend(event: String, best: Int, every: Int) {
+        val milestone = (best / every) * every
+        val key = "dd_legend_$event"
+        if (milestone < every || milestone <= (store.getItem(key)?.toIntOrNull() ?: 0)) return
+        store.setItem(key, milestone.toString())
+        postLegend(event, mapOf("floor" to milestone))
+    }
 
     companion object {
         @Volatile private var shared: GameModel? = null

@@ -80,10 +80,13 @@ object AFKNotification {
                 NotificationCompat.ProgressStyle.Point(20),
             ))
             .setProgress(into)
+        // Endless Rivals: who's next above you, and who you just passed (not in the Spire Beyond).
+        val rival = if (r.beyond == true) null
+            else com.dungeon.descent.core.AFKRivals.line(r.floor, com.dungeon.descent.core.AFKRivals.load(GameModel.get(c).store))
         val n = NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_descent)
             .setContentTitle(title(r))
-            .setContentText(summary(r))
+            .setContentText(if (rival != null) "${summary(r)} $rival" else summary(r))
             .setSubText("Boss on floor $nextBoss")
             .setStyle(progress)
             .setShortCriticalText("F${r.floor}")

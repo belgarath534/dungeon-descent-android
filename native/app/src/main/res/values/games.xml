@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Google Play Games project (the old Capacitor app's APP_ID). -->
+    <string name="game_services_project_id" translatable="false">109323203666</string>
+</resources>

@@ -131,11 +131,17 @@ class SpireModel(val game: GameModel) {
         val r = run ?: return
         saveLevel(r)
         game.achievements.setGlobalMax("spireBestFloor", Spire.bestFloor(game.store).toDouble())
+        game.postFloorLegend("spire", Spire.bestFloor(game.store), 10)
         if (r.won) {
             stopTimer()
             stage = Stage.won
             game.achievements.trackGlobal("timeEaterDefeated")
             game.achievements.award("ach-time-eater")
+            // #hall-of-legends: the server posts it once per player, ever.
+            if (game.store.getItem("dd_legend_timeeater") == null) {
+                game.store.setItem("dd_legend_timeeater", "1")
+                game.postLegend("timeeater", mapOf("cls" to r.cls))
+            }
             Sfx.play(R.raw.sfx_unlock)
             Speech.announce("THE TIME EATER IS DEFEATED. You have climbed all 1800 floors of The Spire. 1000 gold awarded. 25 Mystery Coins awarded. 25 percent Blacksmith discount active for 2 hours. You have conquered The Spire. This has never been done before.")
             return

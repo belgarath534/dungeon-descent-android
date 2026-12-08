@@ -82,7 +82,7 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    background job about every 15 minutes, and a catch-up when opened. Its
    notification is a Live Update on Android 16 (a status bar chip and a
    progress bar to the next boss) and an ongoing notification before that;
-   big moments alert once when the app isn't open. Rivals wait for Firebase.
+   big moments alert once when the app isn't open. Rivals: see Online.
    Hunter Mode: on at creation or from the run, it closes in a room each
    move and each won fight, with its pulse and heartbeat; fight it or run
    at two rooms; caught costs a life. Sound effects are the game's own files
@@ -136,9 +136,13 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    together, community dungeons and enemies (with the Enemy Creator), and
    Guilds (chat, the Guild Boss, rankings, leader tools). Each online part
    has an in-memory stand-in so the tests never touch the real database.
-   Not yet: Google and Apple sign-in and Google Play Games (they need setup
-   in the Firebase and Play consoles), friends (Game Center only on iPhone),
-   and posting Legends.
+   Also: Google sign-in (the old app's Google web client, so the same
+   Firebase account; Apple sign-in stays on iPhone), Google Play Games (the
+   old app's game project 109323203666: achievements unlock on Google Play
+   too, and ones earned before are sent at sign-in; 18 newer achievements
+   have no Play Games id yet), Endless Rivals (the afk-rivals ladder, shown
+   in the run's notification) and posting Legends to #hall-of-legends.
+   Not yet: friends (Game Center only on iPhone).
 6. Music: the iPhone's tracks and ambience, crossfaded, chosen per screen
    and from the run's state (exploration, battle, boss, the hunters, the
    clock), the tavern playlist, holiday menu music, and the Music Player (in

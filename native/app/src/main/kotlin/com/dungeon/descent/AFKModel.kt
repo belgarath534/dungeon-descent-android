@@ -104,6 +104,7 @@ class AFKModel(private val game: GameModel) {
         )
         AFKNotification.show(game.context, r)
         AFKWorker.schedule(game.context)
+        Account.loadRivals(game, save.bestFloor, ch.name)
         startTicking()
     }
 
@@ -111,6 +112,7 @@ class AFKModel(private val game: GameModel) {
     fun resume() {
         val r = run ?: return
         if (!r.running) return
+        Account.loadRivals(game, save.bestFloor, r.charName)
         if (r.fightsDue(now()) == 0) {
             Speech.announce("${if (r.beyond == true) "The Spire Beyond" else "Endless Descent"}. Floor ${r.floor}. HP ${r.hp} of ${r.maxHp}. ${r.points} points this run.")
         }
@@ -229,6 +231,7 @@ class AFKModel(private val game: GameModel) {
         s.finish(r)
         s.save(game.store)
         if (r.beyond == true) AFKRun.saveBeyondBest(r.floor, game.store)
+        else game.postFloorLegend("endless", s.bestFloor, 25)
         val a = game.achievements
         if (r.beyond != true) a.setMax("afkBestFloor", r.floor.toDouble())
         a.setMax("afkTotalPoints", s.totalPoints.toDouble())

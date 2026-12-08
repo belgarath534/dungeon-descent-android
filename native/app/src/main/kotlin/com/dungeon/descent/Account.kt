@@ -13,11 +13,13 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import java.time.LocalDate
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 /**
  * The account (CloudAccount.swift): the same Firebase project and sign-in as
  * the iPhone and web versions, so one account and one leaderboard name work
- * everywhere. Email and password for now.
+ * everywhere. Email and password, or Google. (Apple sign-in is iPhone only.)
  */
 object Account {
     /** The developer's account (Leo), the one the database rules trust. */
@@ -122,6 +124,41 @@ object Account {
         }
     }
 
+    // Google (the old Android app's sign-in: the same Google web client, so the same Firebase account)
+
+    /** The project's Google web client (the old app's SocialLogin webClientId). */
+    const val googleWebClientId = "109323203666-sj667ngkft9jr7h85c5338bvllhl3hoq.apps.googleusercontent.com"
+
+    fun signInWithGoogle(activity: androidx.activity.ComponentActivity) {
+        val a = auth ?: run { say("Cloud not ready. Check your connection."); return }
+        busy = true
+        note("Opening Google sign-in...")
+        val request = androidx.credentials.GetCredentialRequest.Builder()
+            .addCredentialOption(com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption.Builder(googleWebClientId).build())
+            .build()
+        activity.lifecycleScope.launch {
+            val token = try {
+                val result = androidx.credentials.CredentialManager.create(activity).getCredential(activity, request)
+                com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(result.credential.data).idToken
+            } catch (e: androidx.credentials.exceptions.GetCredentialCancellationException) {
+                busy = false; note("Google sign-in cancelled."); return@launch
+            } catch (e: Exception) {
+                busy = false; say("Google sign-in failed: ${e.localizedMessage ?: "unknown error"}"); return@launch
+            }
+            a.signInWithCredential(com.google.firebase.auth.GoogleAuthProvider.getCredential(token, null)).addOnCompleteListener { t ->
+                busy = false
+                val u = t.result?.user
+                if (t.isSuccessful && u != null) {
+                    message = ""
+                    user = u
+                    Speech.announce("Signed in with Google.")
+                    game?.let { CloudSave.check(it, launch = true) }
+                    db?.collection("users")?.document(u.uid)?.set(mapOf("email" to (u.email ?: ""), "updatedAt" to now), SetOptions.merge())
+                } else say(signInMessage(t.exception))
+            }
+        }
+    }
+
     private fun signInMessage(e: Exception?): String = when ((e as? FirebaseAuthException)?.errorCode) {
         "ERROR_USER_NOT_FOUND" -> "No account found. Try creating one."
         "ERROR_WRONG_PASSWORD" -> "Wrong password."
@@ -223,6 +260,54 @@ object Account {
     /** The World Boss and the Weekly Ladder: kept with the Tournament's scores. */
     fun uploadLadder(game: GameModel, score: Int, season: String, character: String, done: () -> Unit = {}) =
         uploadTournament(game, score, season, mapOf("character" to character), done)
+
+    /** Endless Descent rivals: puts your best floor on the ladder (signed in), then
+     *  keeps the 50 best floors without your own for the run's notification. */
+    fun loadRivals(game: GameModel, best: Int, name: String) {
+        fun fetch() {
+            val d = db ?: return
+            d.collection("tournament").document(com.dungeon.descent.core.AFKRivals.season).collection("scores")
+                .orderBy("score", Query.Direction.DESCENDING).limit(51).get()
+                .addOnSuccessListener { snap ->
+                    val me = user?.uid
+                    val list = snap.documents.mapNotNull { doc ->
+                        val floor = (doc.get("score") as? Number)?.toInt() ?: return@mapNotNull null
+                        if (doc.id == me || floor <= 0) return@mapNotNull null
+                        var n = (doc.getString("character") ?: doc.getString("email") ?: "A rival").take(40)
+                        if ("@" in n) n = fallbackName(n, doc.id)
+                        com.dungeon.descent.core.AFKRivals.Rival(n, floor)
+                    }
+                    com.dungeon.descent.core.AFKRivals.save(list, game.store)
+                }
+        }
+        if (signedIn && best > 0) uploadLadder(game, best, com.dungeon.descent.core.AFKRivals.season, name) { fetch() } else fetch()
+    }
+
+    /** 12.3: a big moment for Dungeon Descent Chat's #hall-of-legends (CloudAccount.postLegend).
+     *  The chat's server checks the sign-in and writes a fixed sentence; it only posts for
+     *  chat members who haven't turned it off, at most every 10 minutes. */
+    fun postLegend(event: String, info: Map<String, Any?>) {
+        val u = user ?: return
+        u.getIdToken(false).addOnSuccessListener { result ->
+            val token = result.token ?: return@addOnSuccessListener
+            val body = org.json.JSONObject()
+            for ((k, v) in info) body.put(k, v ?: org.json.JSONObject.NULL)
+            body.put("event", event)
+            Thread {
+                try {
+                    val c = java.net.URL("https://us-central1-dungeon-descent-fbaf2.cloudfunctions.net/chatPush/legend").openConnection() as java.net.HttpURLConnection
+                    c.requestMethod = "POST"
+                    c.connectTimeout = 15000; c.readTimeout = 15000
+                    c.doOutput = true
+                    c.setRequestProperty("Authorization", "Bearer $token")
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.outputStream.use { it.write(body.toString().toByteArray()) }
+                    c.responseCode
+                    c.disconnect()
+                } catch (_: Exception) {}
+            }.start()
+        }
+    }
 
     /** "leaderboard/{uid}" with the High Score total. */
     fun uploadScore(done: (Boolean) -> Unit = {}) {

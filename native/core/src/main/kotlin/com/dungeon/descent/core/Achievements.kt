@@ -25,6 +25,8 @@ data class Achievement(
     /** Game Center achievement ID ("DD_FIRST_BLOOD"), when there is one. */
     val gcId: String? = null,
     internal val condition: Condition,
+    /** Google Play Games achievement ID, when there is one. */
+    val gpId: String? = null,
 ) {
     @Serializable
     data class Condition(

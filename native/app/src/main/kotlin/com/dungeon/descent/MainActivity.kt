@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         Sfx.attach(this)
         Music.attach(this)
         Narrator.attach(this)
+        PlayGames.attach(this) { com.dungeon.descent.core.AchievementBook.all.filter { it.id in game.achievements.unlockedIDs } }
         // The shared Void Reaper: its banner, the curse, and the reward when it falls.
         VoidReaperLive.onReward = { gold, coins ->
             game.wallet.addGold(gold)

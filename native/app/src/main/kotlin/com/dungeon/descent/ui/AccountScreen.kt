@@ -42,11 +42,14 @@ fun AccountScreen(game: GameModel, back: () -> Unit) {
         InfoText(if (signedIn) "Signed in as ${Account.displayLine}" else "Not signed in — saving on this device",
             color = if (signedIn) Color(0xFF44FF88) else Dim)
         if (!signedIn) {
+            val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.activity.ComponentActivity
+            if (activity != null) ActionButton("Sign in with Google", { Account.signInWithGoogle(activity) }, spoken = "Sign in with Google", enabled = !Account.busy, primary = true)
+            Heading("Or with email")
             OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email address") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
             OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-            ActionButton("Sign In", { Account.signIn(email, password) }, spoken = "Sign in with email and password", enabled = !Account.busy, primary = true)
+            ActionButton("Sign In", { Account.signIn(email, password) }, spoken = "Sign in with email and password", enabled = !Account.busy)
             ActionButton("Create Account", { Account.signUp(email, password) }, spoken = "Create new account", enabled = !Account.busy)
             ActionButton("Forgot password?", { Account.resetPassword(email) }, spoken = "Forgot password")
         } else {

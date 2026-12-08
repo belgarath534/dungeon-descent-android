@@ -127,11 +127,22 @@ object VoidReaperLive {
             if (error || !committed) return@transact
             val a = after?.let { VoidReaper.State.of(it) }
             when (did) {
-                VoidReaper.Transition.wake -> systemChat(VoidReaper.message(VoidReaper.Post.awake, hp = a?.totalHp ?: 0))
-                VoidReaper.Transition.expire -> systemChat(VoidReaper.message(VoidReaper.Post.cursed))
+                VoidReaper.Transition.wake -> {
+                    systemChat(VoidReaper.message(VoidReaper.Post.awake, hp = a?.totalHp ?: 0))
+                    legend(VoidReaper.Post.awake, a?.countdownStart ?: 0.0)
+                }
+                VoidReaper.Transition.expire -> {
+                    systemChat(VoidReaper.message(VoidReaper.Post.cursed))
+                    legend(VoidReaper.Post.cursed, a?.countdownStart ?: 0.0)
+                }
                 else -> {}
             }
         }
+    }
+
+    /** DD Chat's #hall-of-legends: the chat's server checks the record and posts each one once. */
+    private fun legend(p: VoidReaper.Post, cycle: Double) {
+        game?.postLegend("voidreaper", mapOf("kind" to p.name, "cycle" to cycle))
     }
 
     private fun systemChat(msg: String) {
@@ -166,7 +177,7 @@ object VoidReaperLive {
             // You struck in this cycle: you're owed the reward if it falls.
             game?.store?.setItem("dd_vr_struck_cycle", cycle.toLong().toString())
             val s = after?.let { VoidReaper.State.of(it) }
-            for (p in posts) systemChat(VoidReaper.message(p, hp = s?.currentHp ?: 0, killer = username))
+            for (p in posts) { systemChat(VoidReaper.message(p, hp = s?.currentHp ?: 0, killer = username)); legend(p, cycle) }
             done(if (killed) Strike.KillingBlow else Strike.Hit(s?.currentHp ?: 0, posts))
         }
     }

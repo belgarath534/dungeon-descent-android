@@ -9591,7 +9591,8 @@
    "condition": {
     "stat": "totalKills",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQAQ"
   },
   {
    "id": "ach-dungeon-1",
@@ -9605,7 +9606,8 @@
    "condition": {
     "stat": "dungeonsComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQAg"
   },
   {
    "id": "ach-ironblood",
@@ -9619,7 +9621,8 @@
    "condition": {
     "stat": "ironbloodWins",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQAw"
   },
   {
    "id": "ach-condemned",
@@ -9633,7 +9636,8 @@
    "condition": {
     "stat": "condemnedWins",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQBA"
   },
   {
    "id": "ach-forsaken",
@@ -9647,7 +9651,8 @@
    "condition": {
     "stat": "forsakenWins",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQBQ"
   },
   {
    "id": "ach-raids-1",
@@ -9661,7 +9666,8 @@
    "condition": {
     "stat": "raidsComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQBg"
   },
   {
    "id": "ach-raids-5",
@@ -9675,7 +9681,8 @@
    "condition": {
     "stat": "raidsComplete",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQBw"
   },
   {
    "id": "ach-level-5",
@@ -9689,7 +9696,8 @@
    "condition": {
     "stat": "maxLevel",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQCA"
   },
   {
    "id": "ach-level-10",
@@ -9703,7 +9711,8 @@
    "condition": {
     "stat": "maxLevel",
     "min": 10
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQHQ"
   },
   {
    "id": "ach-kills-50",
@@ -9717,7 +9726,8 @@
    "condition": {
     "stat": "totalKills",
     "min": 50
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQHw"
   },
   {
    "id": "ach-kills-100",
@@ -9731,7 +9741,8 @@
    "condition": {
     "stat": "totalKills",
     "min": 100
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQXQ"
   },
   {
    "id": "ach-skills",
@@ -9745,7 +9756,8 @@
    "condition": {
     "stat": "allSkillsUnlocked",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQRg"
   },
   {
    "id": "ach-ashbound",
@@ -9759,7 +9771,8 @@
    "condition": {
     "stat": "ashboundComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQSw"
   },
   {
    "id": "ach-boss-all",
@@ -9773,7 +9786,8 @@
    "condition": {
     "stat": "uniqueBossKills",
     "min": 3
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQKQ"
   },
   {
    "id": "ach-frosthold",
@@ -9787,7 +9801,8 @@
    "condition": {
     "stat": "frostholdComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQCw"
   },
   {
    "id": "ach-trilogy",
@@ -9801,7 +9816,8 @@
    "condition": {
     "stat": "dungeonsComplete",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQSg"
   },
   {
    "id": "ach-nightmare",
@@ -9815,7 +9831,8 @@
    "condition": {
     "stat": "nightmareWins",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQFw"
   },
   {
    "id": "ach-nightmare-all",
@@ -9829,7 +9846,8 @@
    "condition": {
     "stat": "nightmareBossKills",
     "min": 3
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQSQ"
   },
   {
    "id": "ach-bossrush",
@@ -9843,7 +9861,8 @@
    "condition": {
     "stat": "bossRushComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQXg"
   },
   {
    "id": "ach-sunken",
@@ -9857,7 +9876,8 @@
    "condition": {
     "stat": "sunkenComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQPg"
   },
   {
    "id": "ach-hollow",
@@ -9871,7 +9891,8 @@
    "condition": {
     "stat": "hollowComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQDQ"
   },
   {
    "id": "ach-dddi-boss",
@@ -9885,7 +9906,8 @@
    "condition": {
     "stat": "dddiDefeated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQRA"
   },
   {
    "id": "ach-julio",
@@ -9899,7 +9921,8 @@
    "condition": {
     "stat": "julioFound",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQUQ"
   },
   {
    "id": "ach-elite-kill",
@@ -9913,7 +9936,8 @@
    "condition": {
     "stat": "eliteKills",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQYw"
   },
   {
    "id": "ach-elite-5",
@@ -9927,7 +9951,8 @@
    "condition": {
     "stat": "eliteKills",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQKw"
   },
   {
    "id": "ach-spirit-earn",
@@ -9941,7 +9966,8 @@
    "condition": {
     "stat": "spiritsEarned",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQUA"
   },
   {
    "id": "ach-familiar-2",
@@ -9997,7 +10023,8 @@
    "condition": {
     "stat": "ngPlusComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQPw"
   },
   {
    "id": "ach-ngplus3",
@@ -10011,7 +10038,8 @@
    "condition": {
     "stat": "ngPlusMaxCount",
     "min": 3
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQIQ"
   },
   {
    "id": "ach-lore-reader",
@@ -10025,7 +10053,8 @@
    "condition": {
     "stat": "storiesRead",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQUg"
   },
   {
    "id": "ach-found-julio",
@@ -10039,7 +10068,8 @@
    "condition": {
     "stat": "julioStoryUnlocked",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQLg"
   },
   {
    "id": "ach-medusa-mercy",
@@ -10053,7 +10083,8 @@
    "condition": {
     "stat": "medusaMercy",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQOw"
   },
   {
    "id": "ach-medusa-found",
@@ -10067,7 +10098,8 @@
    "condition": {
     "stat": "medusaReunion",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQKg"
   },
   {
    "id": "ach-medusa-lost",
@@ -10081,7 +10113,8 @@
    "condition": {
     "stat": "medusaStillLooks",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQQg"
   },
   {
    "id": "ach-tournament-win",
@@ -10095,7 +10128,8 @@
    "condition": {
     "stat": "tournamentWins",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQRw"
   },
   {
    "id": "ach-tournament-top",
@@ -10109,7 +10143,8 @@
    "condition": {
     "stat": "tournamentTop3",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQEw"
   },
   {
    "id": "ach-witness",
@@ -10123,7 +10158,8 @@
    "condition": {
     "stat": "witnessFound",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQNw"
   },
   {
    "id": "ach-abyssal-boss",
@@ -10137,7 +10173,8 @@
    "condition": {
     "stat": "abyssalBossDefeated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQMw"
   },
   {
    "id": "ach-void-reaper",
@@ -10151,7 +10188,8 @@
    "condition": {
     "stat": "voidReaperDefeated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQZA"
   },
   {
    "id": "ach-void-survivor",
@@ -10165,7 +10203,8 @@
    "condition": {
     "stat": "voidReaperDefeated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQHg"
   },
   {
    "id": "ach-alchemist",
@@ -10193,7 +10232,8 @@
    "condition": {
     "stat": "riddlesCorrect",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQKA"
   },
   {
    "id": "ach-riddle-wrong",
@@ -10207,7 +10247,8 @@
    "condition": {
     "stat": "riddlesWrong",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQVQ"
   },
   {
    "id": "ach-timer-beaten",
@@ -10221,7 +10262,8 @@
    "condition": {
     "stat": "bossTimerBeaten",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQVA"
   },
   {
    "id": "ach-boss-enrage",
@@ -10235,7 +10277,8 @@
    "condition": {
     "stat": "bossEnrages",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQFA"
   },
   {
    "id": "ach-formal-warning",
@@ -10249,7 +10292,8 @@
    "condition": {
     "stat": "storyRead_formal-warning",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQIw"
   },
   {
    "id": "ach-first-descent",
@@ -10263,7 +10307,8 @@
    "condition": {
     "stat": "storyRead_first-descent",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQMQ"
   },
   {
    "id": "ach-real-story",
@@ -10277,7 +10322,8 @@
    "condition": {
     "stat": "storyRead_real-story",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQFg"
   },
   {
    "id": "ach-all-stories",
@@ -10291,7 +10337,8 @@
    "condition": {
     "stat": "storiesRead",
     "min": 18
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQTw"
   },
   {
    "id": "ach-lullaby",
@@ -10305,7 +10352,8 @@
    "condition": {
     "stat": "wepingChildSoothed",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQTQ"
   },
   {
    "id": "ach-all-dungeons",
@@ -10319,7 +10367,8 @@
    "condition": {
     "stat": "cryptComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQJw"
   },
   {
    "id": "ach-reunion",
@@ -10333,7 +10382,8 @@
    "condition": {
     "stat": "motherReunion",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQGA"
   },
   {
    "id": "ach-twin-killed",
@@ -10347,7 +10397,8 @@
    "condition": {
     "stat": "twinKilled",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQPQ"
   },
   {
    "id": "ach-music-box",
@@ -10361,7 +10412,8 @@
    "condition": {
     "stat": "musicBoxDefeated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQXw"
   },
   {
    "id": "ach-kills-1000",
@@ -10375,7 +10427,8 @@
    "condition": {
     "stat": "totalKills",
     "min": 1000
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQMg"
   },
   {
    "id": "ach-kills-500",
@@ -10389,7 +10442,8 @@
    "condition": {
     "stat": "totalKills",
     "min": 500
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQTA"
   },
   {
    "id": "ach-hollow-50",
@@ -10403,7 +10457,8 @@
    "condition": {
     "stat": "hollowShadeKills",
     "min": 50
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQNQ"
   },
   {
    "id": "ach-floor-9",
@@ -10417,7 +10472,8 @@
    "condition": {
     "stat": "maxFloorReached",
     "min": 9
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQGQ"
   },
   {
    "id": "ach-no-damage",
@@ -10431,7 +10487,8 @@
    "condition": {
     "stat": "noDmgFloors",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQNg"
   },
   {
    "id": "ach-gold-1000",
@@ -10445,7 +10502,8 @@
    "condition": {
     "stat": "bestGoldRun",
     "min": 1000
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQPA"
   },
   {
    "id": "ach-all-spirits",
@@ -10459,7 +10517,8 @@
    "condition": {
     "stat": "spiritsEarned",
     "min": 8
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQaA"
   },
   {
    "id": "ach-daily-7",
@@ -10473,7 +10532,8 @@
    "condition": {
     "stat": "dailyQuestsComplete",
     "min": 7
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQDg"
   },
   {
    "id": "ach-weeping-both",
@@ -10487,7 +10547,8 @@
    "condition": {
     "stat": "wepingChildSoothed",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQLw"
   },
   {
    "id": "ach-all-quests",
@@ -10501,7 +10562,8 @@
    "condition": {
     "stat": "dailyQuestsComplete",
     "min": 30
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQWg"
   },
   {
    "id": "gauntlet_champion",
@@ -10515,7 +10577,8 @@
    "condition": {
     "stat": "gauntletClears",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQQQ"
   },
   {
    "id": "ach-daily-dungeon",
@@ -10529,7 +10592,8 @@
    "condition": {
     "stat": "dailyDungeonClears",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQEg"
   },
   {
    "id": "ach-infernal-trial",
@@ -10543,7 +10607,8 @@
    "condition": {
     "stat": "infernalTrialWon",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQGg"
   },
   {
    "id": "ach-infernal-riddles",
@@ -10557,7 +10622,8 @@
    "condition": {
     "stat": "infernalRiddlesSolved",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQRQ"
   },
   {
    "id": "ach-void-conqueror",
@@ -10571,7 +10637,8 @@
    "condition": {
     "stat": "voidConqueror",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQLA"
   },
   {
    "id": "ach-enemy-creator",
@@ -10585,7 +10652,8 @@
    "condition": {
     "stat": "enemyCreated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQYA"
   },
   {
    "id": "ach-deep-miner",
@@ -10599,7 +10667,8 @@
    "condition": {
     "stat": "mineMaxDepth",
     "min": 50
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQbw"
   },
   {
    "id": "ach-spirit-forger",
@@ -10613,7 +10682,8 @@
    "condition": {
     "stat": "customSpiritBuilt",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQbA"
   },
   {
    "id": "ach-first-sale",
@@ -10627,7 +10697,8 @@
    "condition": {
     "key": "dd_total_sells",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQGw"
   },
   {
    "id": "ach-merchant",
@@ -10641,7 +10712,8 @@
    "condition": {
     "key": "dd_total_sells",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQIg"
   },
   {
    "id": "ach-black-market",
@@ -10655,7 +10727,8 @@
    "condition": {
     "key": "dd_total_sells",
     "min": 20
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQUw"
   },
   {
    "id": "ach-gold-hoarder",
@@ -10668,7 +10741,8 @@
    "gcId": "DD_GOLD_HOARDER",
    "condition": {
     "gold": 300
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQVg"
   },
   {
    "id": "ach-big-spender",
@@ -10682,7 +10756,8 @@
    "condition": {
     "key": "dd_total_gold_spent",
     "min": 600
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQJg"
   },
   {
    "id": "ach-whale",
@@ -10696,7 +10771,8 @@
    "condition": {
     "key": "dd_total_gold_spent",
     "min": 7000
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQYQ"
   },
   {
    "id": "ach-gold-rich",
@@ -10709,7 +10785,8 @@
    "gcId": "DD_GOLD_RICH",
    "condition": {
     "gold": 1000
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQDw"
   },
   {
    "id": "ach-whisper",
@@ -10723,7 +10800,8 @@
    "condition": {
     "stat": "whisperComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQTQ"
   },
   {
    "id": "ach-infernal",
@@ -10737,7 +10815,8 @@
    "condition": {
     "stat": "infernalComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQGg"
   },
   {
    "id": "ach-chaos",
@@ -10751,7 +10830,8 @@
    "condition": {
     "equalsKey": "dd_chaos_mode",
     "value": "1"
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQRQ"
   },
   {
    "id": "ach-abyssal",
@@ -10765,7 +10845,8 @@
    "condition": {
     "stat": "abyssalComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQaQ"
   },
   {
    "id": "ach-all-8",
@@ -10779,7 +10860,8 @@
    "condition": {
     "stat": "cryptComplete",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQEQ"
   },
   {
    "id": "ach-spire-100",
@@ -10793,7 +10875,8 @@
    "condition": {
     "stat": "spireBestFloor",
     "min": 100
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQCg"
   },
   {
    "id": "ach-spire-300",
@@ -10807,7 +10890,8 @@
    "condition": {
     "stat": "spireBestFloor",
     "min": 300
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQSA"
   },
   {
    "id": "ach-spire-500",
@@ -10821,7 +10905,8 @@
    "condition": {
     "stat": "spireBestFloor",
     "min": 500
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQQA"
   },
   {
    "id": "ach-spire-1000",
@@ -10835,7 +10920,8 @@
    "condition": {
     "stat": "spireBestFloor",
     "min": 1000
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQJQ"
   },
   {
    "id": "ach-spire-1800",
@@ -10849,7 +10935,8 @@
    "condition": {
     "stat": "timeEaterDefeated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQVw"
   },
   {
    "id": "ach-first-minion",
@@ -10863,7 +10950,8 @@
    "condition": {
     "listKey": "dd_minions",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQWA"
   },
   {
    "id": "ach-five-minions",
@@ -10877,7 +10965,8 @@
    "condition": {
     "listKey": "dd_minions",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQLQ"
   },
   {
    "id": "ach-eight-minions",
@@ -10891,7 +10980,8 @@
    "condition": {
     "listKey": "dd_minions",
     "min": 8
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQOg"
   },
   {
    "id": "ach-first-forge",
@@ -10905,7 +10995,8 @@
    "condition": {
     "key": "dd_forge_count",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQYg"
   },
   {
    "id": "ach-five-forge",
@@ -10919,7 +11010,8 @@
    "condition": {
     "key": "dd_forge_count",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQXA"
   },
   {
    "id": "ach-dungeons-10",
@@ -10933,7 +11025,8 @@
    "condition": {
     "stat": "dungeonsComplete",
     "min": 10
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQDA"
   },
   {
    "id": "ach-dungeons-25",
@@ -10947,7 +11040,8 @@
    "condition": {
     "stat": "dungeonsComplete",
     "min": 25
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQWQ"
   },
   {
    "id": "ach-first-death",
@@ -10961,7 +11055,8 @@
    "condition": {
     "stat": "totalDeaths",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQIA"
   },
   {
    "id": "ach-deaths-10",
@@ -10975,7 +11070,8 @@
    "condition": {
     "stat": "totalDeaths",
     "min": 10
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQOQ"
   },
   {
    "id": "ach-flawless",
@@ -10989,7 +11085,8 @@
    "condition": {
     "stat": "flawlessRuns",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQTg"
   },
   {
    "id": "ach-speedrun",
@@ -11003,7 +11100,8 @@
    "condition": {
     "stat": "speedRuns",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQNA"
   },
   {
    "id": "ach-classes-5",
@@ -11017,7 +11115,8 @@
    "condition": {
     "stat": "uniqueClassesWon",
     "min": 5
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQZQ"
   },
   {
    "id": "ach-classes-all",
@@ -11031,7 +11130,8 @@
    "condition": {
     "stat": "uniqueClassesWon",
     "min": 10
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQZg"
   },
   {
    "id": "ach-kills-2500",
@@ -11045,7 +11145,8 @@
    "condition": {
     "stat": "totalKills",
     "min": 2500
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQWw"
   },
   {
    "id": "ach-kills-5000",
@@ -11059,7 +11160,8 @@
    "condition": {
     "stat": "totalKills",
     "min": 5000
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQWw"
   },
   {
    "id": "ach-trophies-50",
@@ -11072,7 +11174,8 @@
    "gcId": null,
    "condition": {
     "trophies": 50
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQOA"
   },
   {
    "id": "ach-trophies-100",
@@ -11085,7 +11188,8 @@
    "gcId": null,
    "condition": {
     "trophies": 100
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQEA"
   },
   {
    "id": "ach-trophies-200",
@@ -11098,7 +11202,8 @@
    "gcId": null,
    "condition": {
     "trophies": 200
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQHA"
   },
   {
    "id": "ach-echoes-of-void",
@@ -11112,7 +11217,8 @@
    "condition": {
     "stat": "maxFloorReached",
     "min": 10
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQZw"
   },
   {
    "id": "ach-phase4-reached",
@@ -11126,7 +11232,8 @@
    "condition": {
     "stat": "phase4Reached",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQFQ"
   },
   {
    "id": "ach-rhythm-win",
@@ -11140,7 +11247,8 @@
    "condition": {
     "stat": "rhythmWon",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQJA"
   },
   {
    "id": "ach-abyss-blinked",
@@ -11154,7 +11262,8 @@
    "condition": {
     "stat": "abyssalBossDefeated",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQQw"
   },
   {
    "id": "ach-deeper-than-deep",
@@ -11168,7 +11277,8 @@
    "condition": {
     "stat": "abyssalHardcoreWin",
     "min": 1
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQMA"
   },
   {
    "id": "ach-void-child-complete",
@@ -11182,7 +11292,8 @@
    "condition": {
     "key": "dd_void_fragments",
     "min": 25
-   }
+   },
+   "gpId": "CgkI0uiuoZcDEAIQCQ"
   },
   {
    "id": "ach-undying-no-more",

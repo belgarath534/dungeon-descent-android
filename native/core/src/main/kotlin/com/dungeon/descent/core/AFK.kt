@@ -1116,8 +1116,16 @@ object AFKStats {
 /** ENDLESS DESCENT RIVALS: other players' best floors (the online "afk-rivals" ladder). */
 object AFKRivals {
     const val season = "afk-rivals"
+    private const val key = "dd_afk_rivals"
 
+    @kotlinx.serialization.Serializable
     data class Rival(val name: String, val floor: Int)
+
+    /** The last list the app loaded, kept for the run's notification (the background worker reads it too). */
+    private val list = kotlinx.serialization.builtins.ListSerializer(Rival.serializer())
+    fun save(rivals: List<Rival>, store: GameStore) = store.setItem(key, GameJson.encodeToString(list, rivals))
+    fun load(store: GameStore): List<Rival> =
+        store.getItem(key)?.let { runCatching { GameJson.decodeFromString(list, it) }.getOrNull() } ?: emptyList()
 
     /** "Next rival: Mira, floor 57, 5 to go." Having just passed someone, that comes first. Null without rivals. */
     fun line(floor: Int, rivals: List<Rival>): String? {
