@@ -1,0 +1,73 @@
+# The update a player gets from Google Play, tested on an emulator: the old
+# Android app (Capacitor, 12.1.1) makes a save, the native app is installed
+# over it, and tools/native-upgrade-test.js checks that the save import is
+# offered and works, then opens every main-menu button. Keeps the log
+# (logcat), screenshots and screen-reader dumps of each screen.
+name: Native upgrade test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Android SDK 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Install dependencies
+        run: |
+          npm install --legacy-peer-deps
+          npm install --no-save playwright@1.49.1
+      - name: Build the old app (debug)
+        run: |
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../old.apk
+      - name: Build the native app (debug, same debug key)
+        working-directory: native
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../native.apk
+      - name: Upgrade on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          ram-size: 3072M
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            adb logcat -c
+            (adb logcat -v time > logcat.txt &)
+            node tools/native-upgrade-test.js old.apk native.apk > drive.txt 2>&1; echo "exit $?" >> drive.txt; cat drive.txt
+            sleep 2
+            adb shell dumpsys activity exit-info com.dungeon.descent > exit-info.txt || true
+            echo "===== crashes in logcat ====="; grep -E "FATAL|AndroidRuntime|SIGSEGV|SIGABRT|ANR in" logcat.txt | tail -80 || true
+            grep -q "^exit 0" drive.txt
+      - name: Keep the logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-upgrade-test
+          path: |
+            drive.txt
+            logcat.txt
+            exit-info.txt
+            shots/
