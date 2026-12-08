@@ -1,8 +1,10 @@
 # The native Android app to Google Play, signed on GitHub the same way as
 # android-release.yml (on the android-12.4 branch): the upload key comes from
 # the private repository belgarath534/iOS-certificates, with these repository
-# secrets: PRIVATE_REPO_TOKEN, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS,
-# ANDROID_KEY_PASSWORD, GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS.
+# secrets: PRIVATE_REPO_TOKEN, ANDROID_KEYSTORE_PASSWORD and
+# GOOGLE_PLAY_SERVICE_ACCOUNT_CREDENTIALS. ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD
+# are optional: the alias is read from the key file, and the key password
+# defaults to the keystore password.
 # It goes to the Internal testing track only (not to players) until Leo says
 # the native app is ready. Runs when pushed to native-android-release.
 name: Native Android release
@@ -56,9 +58,12 @@ jobs:
         run: |
           # Above the Capacitor app's numbers, and higher on every run.
           export VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          # The key's own password is usually the keystore's: ANDROID_KEY_PASSWORD is optional.
+          export CM_KEY_PASSWORD="${CM_KEY_PASSWORD:-$CM_KEYSTORE_PASSWORD}"
           ALIASES=$(keytool -list -keystore "$CM_KEYSTORE_PATH" -storepass "$CM_KEYSTORE_PASSWORD" 2>/dev/null | grep -i "PrivateKeyEntry" | cut -d, -f1)
           if ! echo "$ALIASES" | grep -qxF "$CM_KEY_ALIAS"; then
-            if [ "$(echo "$ALIASES" | grep -c .)" = 1 ]; then export CM_KEY_ALIAS="$ALIASES"; echo "Using the only key in the file."
+            # ANDROID_KEY_ALIAS is optional: the key's name is read from the file.
+            if [ "$(echo "$ALIASES" | grep -c .)" = 1 ]; then export CM_KEY_ALIAS="$ALIASES"; echo "Using the only key in the file: $ALIASES"
             else echo "::error::The alias secret matches no key in the file."; exit 1; fi
           fi
           cd native && ./gradlew :app:bundleRelease --no-daemon
