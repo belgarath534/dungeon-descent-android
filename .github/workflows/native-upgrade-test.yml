@@ -7,6 +7,9 @@ name: Native upgrade test
 
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/native-android]
+    paths: [.github/workflows/native-upgrade-test.yml, tools/native-upgrade-test.js]
 
 jobs:
   emulator:
