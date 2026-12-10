@@ -206,6 +206,8 @@ class Run(
     var roomPlan: List<String> = emptyList(),
     var pendingEvent: String? = null,
     var graves: List<Graves.Grave>? = null,
+    /** 12.6 Heist Mode: the raid this run is playing. */
+    var lairRaid: Lair.Raid? = null,
     var echo: EchoChamber.Game? = null,
 
     var startedAt: Double = System.currentTimeMillis() / 1000.0,

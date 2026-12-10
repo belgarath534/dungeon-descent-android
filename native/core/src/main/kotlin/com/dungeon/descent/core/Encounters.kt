@@ -236,7 +236,7 @@ object Encounters {
     }
 
     /** An event by id, including the ones only the run knows (12.5's graves). */
-    fun event(id: String, run: Run): Event? = Graves.event(id, run) ?: event(id)
+    fun event(id: String, run: Run): Event? = Lair.event(id, run) ?: Graves.event(id, run) ?: event(id)
 
     /**
      * A quiet room has a 10% chance of an event (rollDungeonEvent). General events
@@ -296,6 +296,8 @@ object Encounters {
         if (id.startsWith("npc-") || id in setOf("black-box", "easter-bunny", "easter-bunny-owned", "abyssal-witness")) {
             return SpecialEncounters.choose(id, choice, run, dice, wallet)
         }
+        // 12.6 Heist Mode: a Lair's trap and puzzle rooms.
+        if (id.startsWith("lair-")) Lair.choose(id, choice, run, dice)?.let { return it }
         if (id == MagicChamber.id) return MagicChamber.choose(choice, run, store)
         RareRooms.choose(id, choice, run, dice, wallet)?.let { return it }
         if (id.startsWith(Graves.prefix)) Graves.choose(id, choice, run, wallet, store)?.let { return it }
