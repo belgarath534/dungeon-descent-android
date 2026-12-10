@@ -344,7 +344,7 @@ object Subclasses {
         for (path in run.paths) when {
             path == "warlord" -> { run.warlordAtk += 2; log += "👑 Warlord: +2 ATK from kill streak!" }
             path == "soul-reaper" && (enemy.isElite || enemy.isBoss) -> {
-                val i = run.skillPool.indexOfFirst { it !in run.unlockedSkills }
+                val i = run.skillPool.indexOfFirst { it !in run.unlockedSkills && it !in run.skillChoices }
                 if (i >= 0) {
                     val stolen = run.skillPool[i]
                     run.skillPool = run.skillPool.toMutableList().also { it.removeAt(i) }

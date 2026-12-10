@@ -25,7 +25,7 @@ object Legacy {
         if (level > 1) {
             r.level = level
             ch.extra["persistXp"].asNumber()?.let { r.xp = maxOf(0, it.toInt()) }
-            (ch.extra["persistSkills"] as? JsonArray)?.mapNotNull { it.asString() }?.let { if (it.isNotEmpty()) r.unlockedSkills = it }
+            (ch.extra["persistSkills"] as? JsonArray)?.mapNotNull { it.asString() }?.distinct()?.let { if (it.isNotEmpty()) r.unlockedSkills = it }
             // 12.5: skills forgotten in the Character menu, to choose again.
             val n = ch.extra["skillRepicks"].asNumber()
             if (n != null && n > 0) {

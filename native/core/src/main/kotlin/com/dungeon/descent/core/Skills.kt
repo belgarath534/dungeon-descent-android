@@ -208,7 +208,8 @@ object Skills {
             ?: GameContent.shared.classSkills.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.effect == effect } }
 
     /** The skills this run has unlocked, in the order they were learned. */
-    fun unlocked(run: Run): List<Skill> = run.unlockedSkills.mapNotNull { skill(it, run.cls) }
+    /** 12.6: each skill once. A skill listed twice gave two combat buttons with the same key. */
+    fun unlocked(run: Run): List<Skill> = run.unlockedSkills.distinct().mapNotNull { skill(it, run.cls) }
 
     /** Skill Book: moves a learned skill up (-1) or down (+1). Returns its new position, or null. */
     fun move(run: Run, effect: String, by: Int): Int? {
@@ -226,7 +227,7 @@ object Skills {
 
     /** Sets up the run's skill pool and grants the starting skill. */
     fun start(run: Run, dice: Dice) {
-        val kept = run.unlockedSkills
+        val kept = run.unlockedSkills.distinct()
         val pool = all(run.cls).map { it.effect }.toMutableList()
         run.secondClass?.let { second -> pool += all(second).map { it.effect }.filter { it !in pool } }
         for (i in pool.size - 1 downTo 1) {
@@ -266,7 +267,7 @@ object Skills {
     /** Learns one of the offered skills. The others are gone for this run. */
     fun pick(run: Run, effect: String, dice: Dice = SystemDice()): Skill? {
         if (effect !in run.skillChoices) return null
-        run.unlockedSkills = run.unlockedSkills + effect
+        if (effect !in run.unlockedSkills) run.unlockedSkills = run.unlockedSkills + effect
         val offered = run.skillChoices
         run.skillPool = run.skillPool.filter { it !in offered }
         run.skillChoices = emptyList()
