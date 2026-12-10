@@ -33,7 +33,7 @@ fun ChallengesScreen(game: GameModel, back: () -> Unit, play: (index: Int) -> Un
         Speech.announce(when (c) {
             RunModel.Challenge.gauntlet -> "The Gauntlet begins. ${ch.name} enters ${Challenges.gauntlet[0]}. Survive all ${Challenges.gauntlet.size} dungeons. One life."
             RunModel.Challenge.weekly -> "Weekly Ladder begins. ${ch.name} enters ${week.dungeon}. One life. Active modifiers: ${week.mods.joinToString(", ") { it.name }}."
-            RunModel.Challenge.community -> ""
+            RunModel.Challenge.community, RunModel.Challenge.lair -> ""
             RunModel.Challenge.daily -> "Daily Dungeon begins. ${ch.name} enters ${daily.dungeon}. Active modifiers: ${daily.mods.joinToString(", ") { it.name }}."
         }, 1.5)
     }

@@ -125,8 +125,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         // 12.1: a community dungeon, played like a Challenge.
         val community = pendingCommunity
         pendingCommunity = null
+        // 12.6 Heist Mode: a raid on another player's Lair.
+        val lair = pendingLair
+        pendingLair = null
         // Challenges run in their own dungeon without moving the character there.
-        (pendingChallenge ?: if (community != null) Challenge.community else null)?.let { c ->
+        (if (lair != null) Challenge.lair else pendingChallenge ?: if (community != null) Challenge.community else null)?.let { c ->
             pendingChallenge = null
             // Endless has no boss, so a Challenge could never end: it runs on Wanderer.
             if (r.difficulty == Difficulty.ENDLESS) {
@@ -162,6 +165,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                     CommunityDungeons.start(r, it)
                     CommunityDungeonStore.played(game, it.id)
                 }
+                Challenge.lair -> lair?.let { Lair.start(r, it) }
             }
         }
         // Saved items first: loading them replaces the bag.
@@ -301,7 +305,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     val elapsed: Int get() = maxOf(0, (System.currentTimeMillis() / 1000.0 - run.startedAt).toInt())
 
     val isBossFloor get() = run.floor >= Challenges.bossFloor(run) && run.difficulty != Difficulty.ENDLESS
-    val isChallenge get() = run.gauntletStage != null || run.dailyKey != null || run.weeklyKey != null || run.communityDungeon != null
+    val isChallenge get() = run.gauntletStage != null || run.dailyKey != null || run.weeklyKey != null || run.communityDungeon != null || run.lairRaid != null
     val canWander get() = run.floor < 9
     val canContinueJourney: Boolean get() {
         val i = GameData.dungeons.indexOf(run.dungeon)
@@ -409,9 +413,9 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val r = run
         val d = dice
         // The Shadow World: the Darkness Swallower finds you before the room does.
-        if (StalkerFloor.shouldStart(r, d)) { startStalker(); return }
+        if (r.lairRaid == null && StalkerFloor.shouldStart(r, d)) { startStalker(); return }
         // 12.1: the Conductor's hall, in any dungeon.
-        if (ConductorHall.shouldStart(r, isBossFloor, d)) { startConductor(); return }
+        if (r.lairRaid == null && ConductorHall.shouldStart(r, isBossFloor, d)) { startConductor(); return }
         r.roomsOnFloor += 1
         r.totalRooms += 1
         r.searched = false
@@ -454,6 +458,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             if (r.isDead) { playerDied("poison", spoken); return }
         }
 
+        // 12.6 Heist Mode: the Lair's rooms come in the order its owner set.
+        if (r.lairRaid != null) { enterLairRoom(r, d, spoken); return }
         if (isBossFloor && r.roomsOnFloor >= r.floorRoomsNeeded && !r.guardianDone) {
             // An Elite Guardian blocks the way to the boss.
             val g = Combat.eliteGuardian(r, d)
@@ -679,7 +685,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         out.stat?.let { achievements.increment(it); achievements.check() }
         out.music?.let { playOnce(it) }
         if (r.level > levelBefore) leveledUp(r)
-        if (out.playerDied) { playerDied("a mimic", out.message); return }
+        if (out.playerDied) { playerDied(r.lairRaid?.let { "a trap in ${it.owner}'s Lair" } ?: "a mimic", out.message); return }
         out.enemy?.let { enemy ->
             Combat.begin(r, enemy).forEach { add(it) }
             finish(Phase.fighting, out.message + " ${enemy.name}, ${enemy.hp} HP." + thirdEye(r))
@@ -1028,6 +1034,12 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             said += " 💀 The minions are defeated. The final chamber opens. The boss awaits."
         }
         when {
+            e.flag("lairMonster") -> {
+                Lair.monsterBeaten(r)
+                val left = r.lairRaid?.roomsLeft ?: 1
+                finish(Phase.exploring, said + if (left <= 1) " The way to the vault is open."
+                    else " ${left - 1} room${if (left == 2) "" else "s"} stand${if (left == 2) "s" else ""} between you and the vault.")
+            }
             e.flag("guardian") || e.number("preBossWave") != null -> {
                 r.guardianDone = true
                 finish(Phase.exploring, "$said The final chamber is open.")
@@ -1050,6 +1062,84 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             }
             else -> finish(Phase.exploring, said)
         }
+    }
+
+    // MARK: Heist Mode (12.6)
+
+    /** The name raiders are known by in a Lair's report. */
+    private val raiderName: String get() = GlobalChat(game.store, game.chatBackend).username ?: run.name
+
+    /** The next room of a Lair: one of its monsters, a trap, an event, the puzzle, or the vault. */
+    private fun enterLairRoom(r: Run, d: Dice, spoken0: String) {
+        val room = Lair.enter(r, d) ?: return
+        val raid = r.lairRaid ?: return
+        roomTitle = "🏰 ${raid.lairName}"
+        val label = "Room ${minOf(raid.index, raid.steps.size)} of ${raid.steps.size}."
+        // What the room said before (its look, weather, poison), without the usual room count.
+        val before = spoken0.replaceFirst(Regex("^Room \\d+ of \\d+\\.\\s*"), "").trim().let { if (it.isEmpty()) "" else " $it" }
+        when (room) {
+            is Lair.Room.Fight -> {
+                val e = room.enemy
+                Combat.begin(r, e).forEach { add(it) }
+                val what = if (e.isBoss) "${raid.owner}'s boss, ${e.name}, guards the vault" else "${raid.owner}'s ${e.name} guards this room"
+                add("$label ${e.icon} $what! ${e.hp} HP.")
+                roomText = e.desc ?: ""
+                finish(Phase.fighting, "$label$before $what! ${e.hp} HP." + thirdEye(r))
+            }
+            is Lair.Room.Event -> {
+                r.pendingEvent = room.id
+                val ev = Encounters.event(room.id, r)
+                if (ev == null) { r.pendingEvent = null; finishQuietRoom("$label The room is empty."); return }
+                roomText = ev.text
+                add("$label ${ev.title} — ${ev.text}")
+                if (room.id == Lair.trapEventId) Sfx.named("sfx-trap")
+                finish(Phase.event, "$label$before ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
+            }
+            is Lair.Room.Vault -> lairVault(room.gold)
+        }
+    }
+
+    /** The vault: the gold, the entry fee back, and a report for the owner. */
+    private fun lairVault(gold: Int) {
+        val raid = run.lairRaid ?: return
+        game.wallet.addGold(gold + Lair.entryFee)
+        val s = Lair.load(game.store)
+        s.raidsWon += 1
+        s.goldStolen += gold
+        Lair.save(s, game.store)
+        LairStore.report(game, raid, raiderName, true, null)
+        achievements.trackGlobal("lairRaidsWon")
+        phase = Phase.victory
+        game.clearRun(characterIndex)
+        stopHeartbeat()
+        Sfx.named("sfx-victory")
+        roomTitle = "💰 The Vault"
+        val jammed = if (raid.jammed) " The lock was jammed, so you only got half." else ""
+        val line = "You crack ${raid.owner}'s vault and take $gold gold!$jammed Your ${Lair.entryFee} gold entry fee comes back too. " +
+            "${raid.owner} gets a shield for ${Lair.shieldHours.toInt()} hours."
+        roomText = line
+        add("💰 $line")
+        bump()
+        Speech.announce("The vault! $line Return to Heists when you're ready.", 0.6)
+    }
+
+    /** Fell in a Lair: the entry fee stays in its vault. Nothing else is lost. */
+    private fun lairFallen(killedBy: String, spoken: String) {
+        val raid = run.lairRaid ?: return
+        val s = Lair.load(game.store)
+        s.raidsLost += 1
+        Lair.save(s, game.store)
+        LairStore.report(game, raid, raiderName, false, killedBy)
+        killer = killedBy
+        phase = Phase.defeat
+        game.clearRun(characterIndex)
+        stopHeartbeat()
+        val line = "You fell in ${raid.owner}'s Lair to $killedBy. Your ${Lair.entryFee} gold entry fee stays in their vault. " +
+            "Your character is fine: a heist never costs you a life, a level or your gold."
+        deathLine = line
+        add("💀 $line")
+        bump()
+        Speech.announce("$spoken $line", 0.6)
     }
 
     private fun nextPreBossWave(r: Run, said: String) {
@@ -1161,6 +1251,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** All lives gone, or the character itself in Hardcore. */
     private fun runOver(killedBy: String, spoken: String) {
         val r = run
+        if (r.lairRaid != null) { lairFallen(killedBy, spoken); return }
         medusaStillLooking(r)
         weeklyDone(r, cleared = false)
         var penalty = ""
@@ -1319,6 +1410,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (r.conductor != null) return ""
         if (r.stalker != null) return "shadow-stalker"
         r.hunter?.let { if (it.dist <= 3 && !r.inCombat) return "hunter-theme" }
+        // 12.6 Heist Mode: sneaking, fighting, and the vault.
+        if (r.lairRaid != null) return when {
+            r.enemy != null && r.inCombat -> Lair.fightTrack
+            phase == Phase.victory -> Lair.vaultTrack
+            phase == Phase.defeat -> null
+            else -> Lair.sneakTrack
+        }
         val e = r.enemy
         if (e != null && r.inCombat) return when {
             NewFoes.isSilent(e) -> ""
@@ -3238,13 +3336,15 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     /** The Challenges (ChallengesView): the next run started is one of these. */
-    enum class Challenge { gauntlet, daily, weekly, community }
+    enum class Challenge { gauntlet, daily, weekly, community, lair }
 
     companion object {
         /** Set by the Challenges screen just before it opens the dungeon. */
         var pendingChallenge: Challenge? = null
         /** Set by Community Dungeons just before it opens the dungeon. */
         var pendingCommunity: CommunityDungeons.Dungeon? = null
+        /** 12.6: set by Heists just before it opens the dungeon. */
+        var pendingLair: Lair.Raid? = null
         private const val ECHO_GAP = 750L
         private const val CONDUCTOR_MET = "swift_conductor_met"
         private const val CONDUCTOR_PAGES = "swift_conductor_pages"

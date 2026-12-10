@@ -130,6 +130,7 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("🕯️ Hide and Seek", { onPlace("hideseek") }, spoken = "Hide and Seek: find the way out before the Darkness Swallower finds you. Use headphones")
         if (game.store.getItem("dd_command_center") != "off") ActionButton("⌨️ Command Center", { onPlace("commandcenter") }, spoken = "Command Center: type or speak commands to control the game")
         ActionButton("🏰 Community Dungeons", { onPlace("community") }, spoken = "Community Dungeons, play dungeons other players built or build your own")
+        ActionButton("🗡 Heists", { onPlace("heists") }, spoken = "Heists: build a Lair to guard your gold, and raid other players' Lairs")
         ActionButton("🤝 Co-op Dungeon", { onPlace("coop") }, spoken = "Co-op Dungeon, fight through ten floors or a raid boss with up to four friends")
         ActionButton("⚔️ PVP Arena", { onPlace("pvp") }, spoken = "PVP Arena, fight another player with a room code")
         ActionButton("🛡 Guilds", { onPlace("guilds") }, spoken = "Guilds, up to 20 players with their own chat and a weekly Guild Boss")

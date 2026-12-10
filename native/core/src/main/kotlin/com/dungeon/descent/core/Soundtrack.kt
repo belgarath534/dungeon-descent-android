@@ -24,7 +24,14 @@ object Soundtrack {
     private val tables get() = AudioTables.shared
 
     /** File name in the audio folder for a music track name ("floor1" → "music-floor1.mp3"). */
-    fun fileForTrack(name: String): String? = tables.tracks[name]
+    fun fileForTrack(name: String): String? = tables.tracks[name] ?: extraTracks[name]
+
+    /** 12.6: tracks newer than the shared audio map (Heist Mode). */
+    private val extraTracks = mapOf(
+        "heist-sneak" to "music-heist-sneak.mp3",
+        "heist-fight" to "music-heist-fight.mp3",
+        "heist-vault" to "music-heist-vault.mp3",
+    )
 
     /** getMenuTrack: the holiday's music on Halloween, Friday the 13th, Christmas and the game's birthday. */
     fun menuTrack(event: String? = Events.active()): String = when (event) {
