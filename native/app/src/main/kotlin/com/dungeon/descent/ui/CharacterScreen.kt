@@ -1,5 +1,7 @@
 package com.dungeon.descent.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,8 +105,11 @@ fun CharacterScreen(game: GameModel, back: () -> Unit) {
                 val here = ch.difficulty == d.id
                 val lives = "${d.lives} ${if (d.lives == 1) "life" else "lives"}"
                 ActionButton("${d.id} · ${if (here) "current" else lives}", { apply { CharacterTuning.setDifficulty(it, d) } },
-                    spoken = "${d.id}, $lives." + if (here) " Current difficulty." else " Press to switch to it.",
+                    spoken = "${d.id}. " + (if (here) "Current difficulty. " else "") + CharacterTuning.describe(d) + if (here) "" else " Press to switch to it.",
                     enabled = !busy && !here && ch.difficultyLevel != Difficulty.ENDLESS)
+                // 12.8 (The Big Guy): what each difficulty means.
+                androidx.compose.material3.Text(CharacterTuning.describe(d), color = Dim, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    modifier = androidx.compose.ui.Modifier.clearAndSetSemantics {})
             }
 
             Heading("Second class")

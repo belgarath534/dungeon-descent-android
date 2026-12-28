@@ -208,6 +208,9 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         r.communityDungeon?.rule?.let { RunModifiers.force(r, it, game.wallet) }
         Multiclass.start(r, ch)
         Skills.start(r, dice)
+        // 12.8: skills missed while leveling in Endless Descent.
+        val missed = Skills.catchUp(r)
+        if (missed > 0) r.startNotes += "✨ You leveled up $missed time${if (missed == 1) "" else "s"} without choosing a skill. Choose ${if (missed == 1) "it" else "them"} now."
         Skills.offerRepick(r, dice)
         if (r.floor >= Challenges.bossFloor(r) && r.difficulty != Difficulty.ENDLESS) r.floorRoomsNeeded = 1
         Encounters.planFloor(r, dice)
@@ -220,6 +223,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     private fun begin() {
+        // 12.8: a new run's journal goes on from the character's.
+        if (run.journalLog.isEmpty() && characterIndex in game.characters.indices) {
+            run.journalLog = JournalEntry.list(game.characters[characterIndex].extra["journal"])
+        }
         val r = run
         journal("Descended into ${r.dungeon} on ${r.difficulty.id} difficulty.")
         roomTitle = Rooms.floorName(r.floor, r.dungeon)
@@ -443,6 +450,16 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 val line = "🌡️ ${w.name} — minus ${w.roomHpLoss} HP from the conditions."
                 add(line); spoken += " $line"
             }
+        }
+        // 12.8: the Whispering Forest's corruption grows a little each room.
+        if (WhisperingForest.here(r)) {
+            val lines = WhisperingForest.corrupt(r, WhisperingForest.perRoom)
+            lines.forEach { add(it) }
+            if (lines.isNotEmpty()) {
+                spoken += " " + lines.joinToString(" ")
+                Sfx.named(if (r.forestCorruption >= 75) "sfx-sanity-critical" else "sfx-sanity-warning")
+            }
+            if (r.hp <= 0) { playerDied("the forest's corruption", spoken); return }
         }
         if ((r.sky?.poison ?: 0) > 0) {
             val lines = mutableListOf<String>()
@@ -948,6 +965,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         var said = "$spoken ${reward.message}$dropLine"
         HighScore.add("enemy_kills", 10, game.store)
         if (e.isElite) HighScore.add("elite_kills", 150, game.store)
+        // 12.8: a boss dies with its dungeon's own sound.
+        if (e.isBoss) Sfx.named(Soundtrack.bossDeath(r.dungeon))
         if (e.isBoss) { HighScore.add("boss_kills", 500, game.store); HighScore.add("dungeon_clears", 1000, game.store) }
         said += quest(r, "kills")
         if (e.isElite) said += quest(r, "elite")
@@ -1643,7 +1662,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val d = dice
         r.floor += 1
         r.roomsOnFloor = 0
-        CustomSpirits.newFloor(r)?.let { add(it) }
+        CustomSpirits.newFloor(r)?.let {
+            add(it)
+            // 12.8 (The Big Guy): the lower corruption is saved on the hero.
+            r.corruption?.let { c -> game.updateCharacter(characterIndex) { ch -> ch.corruption = c } }
+        }
         SkyRuins.newFloor(r).forEach { add(it) }
         r.floorRoomsNeeded = RunModifiers.rooms(Rooms.roomsNeeded(r.floor, r.difficulty, Challenges.bossFloor(r), d), r)
         r.upcomingRooms = emptyList()
@@ -1791,7 +1814,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun sell(index: Int) {
         if (phase != Phase.shopping || index !in run.inventory.indices) return
         val name = run.inventory[index].name
-        val p = Inventory.sell(run, index, game.wallet, game.store) ?: return
+        val p = Inventory.sell(run, index, game.wallet, game.store) ?: run {
+            Speech.announce("$name is legendary. There is only one, so it can't be sold.")
+            return
+        }
         achievements.check()
         persist()
         bump()
@@ -2048,7 +2074,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun hunterMoves(prefix: String = ""): Boolean {
         hunterAsk = false
         return when (val step = Hunter.advance(run) ?: return true) {
-            Hunter.Step.Caught -> { hunterCaught(prefix); false }
+            // 12.8 (The Big Guy): it catches you and you fight.
+            Hunter.Step.Caught -> { startHunterFight(true, prefix); false }
             is Hunter.Step.Closer -> { closer(step.dist, step.line); true }
             is Hunter.Step.Choose -> { closer(step.dist, step.line); true }
         }
@@ -2083,17 +2110,22 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** Stand your ground. The Hunter is a boss: there's no fleeing. */
     fun hunterFight() {
         if (!hunterChoice) return
+        startHunterFight(false)
+    }
+
+    private fun startHunterFight(caught: Boolean, prefix: String = "") {
         hunterChoice = false
         stopHeartbeat()
         val r = run
         val e = Hunter.enemy(r.level)
         r.hunter = null
         Combat.begin(r, e).forEach { add(it) }
-        val msg = "🏹 THE HUNTER attacks! HP: ${e.hp}. ATK: ${e.atk.first}-${e.atk.last}. This is the fight of your life."
+        val msg = (if (caught) "🏹 The hunter catches you. There's nowhere left to run: fight! " else "🏹 ") +
+            "THE HUNTER attacks! HP: ${e.hp}. ATK: ${e.atk.first}-${e.atk.last}. This is the fight of your life."
         add(msg)
-        Sfx.play(R.raw.hunter_jumpscare, 0.6f)
+        Sfx.play(R.raw.hunter_jumpscare, if (caught) 1f else 0.6f)
         hunterLine = ""
-        finish(Phase.fighting, msg)
+        finish(Phase.fighting, (if (prefix.isEmpty()) "" else "$prefix ") + msg)
     }
 
     /** Sprint into the next room with it one room behind you. */
@@ -2916,6 +2948,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     private fun learnScroll(index: Int) {
+        // 12.8: a second tap after the scroll was used is ignored, not a crash.
+        if (index !in run.inventory.indices) return
         val r = run
         val item = r.inventory[index]
         val entry = item.extra["spellId"].asString()?.let { Spells.entry(it) } ?: return
@@ -3231,7 +3265,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun journal(text: String) {
         val r = run
         val d = LocalDate.now()
-        r.journalLog = r.journalLog + JournalEntry("${d.monthValue}/${d.dayOfMonth} Floor ${r.floor}", text)
+        r.journalLog = JournalEntry.trimmed(r.journalLog + JournalEntry("${d.monthValue}/${d.dayOfMonth} Floor ${r.floor}", text))
         val entries = JsonArray(r.journalLog.map { JsonObject(mapOf("time" to JsonPrimitive(it.time), "text" to JsonPrimitive(it.text))) })
         game.updateCharacter(characterIndex) { it.extra["journal"] = entries }
     }

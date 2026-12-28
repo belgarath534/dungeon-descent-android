@@ -58,6 +58,9 @@ class GameModel(ctx: Context) {
         if (o.newTier) refresh()
     }
 
+    /** 12.8: the holiday gift's lines, shown on the menu until read. */
+    var holidayNotes by mutableStateOf(listOf<String>())
+
     /** Only what changed is set again. */
     fun refresh() {
         // Copies (with their own extra), so a change made in place still shows as a change.

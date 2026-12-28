@@ -48,8 +48,18 @@ object Account {
         val a = auth ?: return
         listening = true
         user = a.currentUser
-        a.addAuthStateListener { user = it.currentUser }
+        a.addAuthStateListener { user = it.currentUser; Friends.signedIn(it.currentUser?.uid, game) }
+        Friends.signedIn(user?.uid, game)
         if (user != null) CloudSave.check(game, launch = true)
+        // 12.8: the holiday gift, after the cloud save has had its chance to come down (it would replace it).
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (CloudSave.choosing) return@postDelayed
+            val lines = com.dungeon.descent.core.HolidayGift.claim(game.store, game.wallet) ?: return@postDelayed
+            game.refresh()
+            Sfx.named("sfx-unlock")
+            Speech.announce(lines.joinToString(" "), 1.0)
+            game.holidayNotes = lines
+        }, if (user != null) 8000L else 3000L)
     }
 
     private fun say(text: String, color: Long = 0xFFFF4444) {

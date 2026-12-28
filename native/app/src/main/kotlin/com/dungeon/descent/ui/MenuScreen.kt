@@ -55,6 +55,12 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         )
         OnlineCount()
 
+        // 12.8: Leo's holiday gift.
+        if (game.holidayNotes.isNotEmpty()) {
+            Heading("🎄 A Holiday Gift from Leo")
+            for (l in game.holidayNotes) InfoText(l)
+            ActionButton("Thanks, Leo!", { game.holidayNotes = emptyList() }, spoken = "Dismiss the holiday gift")
+        }
         // 12.5: gifts other players left at this player's graves.
         if (game.graveGiftNotes.isNotEmpty()) {
             Heading("🕯 Gifts at Your Graves")
@@ -133,6 +139,10 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("🗡 Heists", { onPlace("heists") }, spoken = "Heists: build a Lair to guard your gold, and raid other players' Lairs")
         ActionButton("🤝 Co-op Dungeon", { onPlace("coop") }, spoken = "Co-op Dungeon, fight through ten floors or a raid boss with up to four friends")
         ActionButton("⚔️ PVP Arena", { onPlace("pvp") }, spoken = "PVP Arena, fight another player with a room code")
+        ActionButton("👥 Friends" + (if (com.dungeon.descent.Friends.waiting.isNotEmpty() || com.dungeon.descent.Friends.incoming.isNotEmpty()) " •" else ""), { onPlace("friends") },
+            spoken = "Friends. Add friends by username, see who's online and send gifts." +
+                (if (com.dungeon.descent.Friends.waiting.isNotEmpty()) " ${com.dungeon.descent.Friends.waiting.size} gifts waiting." else "") +
+                (if (com.dungeon.descent.Friends.incoming.isNotEmpty()) " ${com.dungeon.descent.Friends.incoming.size} friend requests." else ""))
         ActionButton("🛡 Guilds", { onPlace("guilds") }, spoken = "Guilds, up to 20 players with their own chat and a weekly Guild Boss")
         ActionButton("🐉 World Boss", { onPlace("worldboss") }, spoken = "Daily World Boss, one boss a day that every player fights together")
         ActionButton("🏆 Tournament", { onPlace("tournament") }, spoken = "Tournament, compete against other players for the highest score")

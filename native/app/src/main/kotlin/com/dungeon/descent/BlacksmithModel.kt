@@ -47,6 +47,7 @@ class BlacksmithModel(
     fun repair() = done(Blacksmith.repair(forge, game.wallet))
     fun reforge() = done(Blacksmith.reforge(forge, game.wallet, SystemDice()))
     fun raiseRarity() = done(Blacksmith.raiseRarity(forge, game.wallet, SystemDice()))
+    fun raiseArmorRarity() = done(Blacksmith.raiseArmorRarity(forge, game.wallet, SystemDice()))
 
     fun equip(index: Int) {
         val (msg, newSp) = Blacksmith.equip(index, forge, sp, maxSp)

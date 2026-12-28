@@ -21,7 +21,7 @@ android {
         targetSdk = 36
         // Google Play needs a higher number every upload: the release workflow sets it.
         versionCode = (System.getenv("VERSION_CODE") ?: "100").toInt()
-        versionName = "12.5"
+        versionName = "12.8"
     }
     // Signed with the same upload key as the Capacitor app (from the private
     // iOS-certificates repo, in the release workflow), so Google Play takes it as an update.

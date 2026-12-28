@@ -211,15 +211,17 @@ private fun Bag(model: BlacksmithModel) {
             spoken = "Unequip ${item.name}" + (item.statSpoken?.let { ", $it" } ?: ""))
         else InfoText("No ${slot.name} equipped", color = Dim)
     }
-    Heading("Inventory (${f.bag.size} items)")
-    if (f.bag.isEmpty()) InfoText("Inventory empty. Buy weapons and armor from the other tabs.", color = Dim)
-    f.bag.forEachIndexed { i, item ->
+    // 12.8 (The Big Guy): only weapons and armor here, weapons first.
+    val gear = f.bag.withIndex().filter { it.value.isWeapon || it.value.isArmor }.sortedBy { if (it.value.isWeapon) 0 else 1 }
+    val others = f.bag.size - gear.size
+    Heading("Weapons and Armor (${gear.size})")
+    if (gear.isEmpty()) InfoText("No spare weapons or armor. Buy them from the other tabs.", color = Dim)
+    for ((i, item) in gear) {
         val lv = if ((item.level ?: 1) > 1) " Level ${item.level}" else ""
-        if (item.isWeapon || item.isArmor) {
-            ActionButton("${item.icon} ${item.name}$lv — Equip", { model.equip(i) },
-                spoken = "Equip ${item.name}$lv" + (item.statSpoken?.let { ", $it" } ?: "") + ". ${item.desc}")
-        } else InfoText("${item.icon} ${item.name}$lv", spoken = "${item.name}$lv. ${item.desc}")
+        ActionButton("${item.icon} ${item.name}$lv — Equip", { model.equip(i) },
+            spoken = "Equip ${item.name}$lv" + (item.statSpoken?.let { ", $it" } ?: "") + ". ${item.desc}")
     }
+    if (others > 0) InfoText("$others other item${if (others == 1) "" else "s"} (potions, scrolls and more) ${if (others == 1) "is" else "are"} in your inventory, and in the Sell tab.", color = Dim)
 }
 
 @Composable
@@ -237,6 +239,18 @@ private fun Reforge(model: BlacksmithModel, openGuide: () -> Unit) {
     Blacksmith.rarityUpCost(w)?.let { up ->
         val next = Rarity.tiers[Blacksmith.rarityIndex(w) + 1]
         ActionButton("⬆ Upgrade to ${next.label} — ${up}g", model::raiseRarity, spoken = "Upgrade to ${next.label} for $up gold")
+    }
+    // 12.8 (Pinkalicious): armor goes up a rarity too.
+    Heading("🛡 Armor")
+    val a = model.forge.armor
+    if (a == null) { InfoText("No armor equipped. Equip armor from the Inventory tab first.", color = Dim); return }
+    val at = Rarity.tiers[Blacksmith.rarityIndex(a)]
+    InfoText("${a.icon} ${a.name}, defense plus ${a.armorDefense}. Current rarity: ${at.symbol} ${at.label}")
+    val aup = Blacksmith.rarityUpCost(a)
+    if (aup == null) InfoText("Your armor is Mythic, the highest rarity.", color = Dim)
+    else {
+        val next = Rarity.tiers[Blacksmith.rarityIndex(a) + 1]
+        ActionButton("⬆ Upgrade Armor to ${next.label} — ${aup}g", model::raiseArmorRarity, spoken = "Upgrade your armor to ${next.label} for $aup gold")
     }
 }
 
@@ -259,10 +273,18 @@ private fun RarityGuide() {
 fun GunWorkshop(craft: Boolean, store: GameStore, wallet: Wallet, say: (String) -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_VARIABLE") val t = tick
+    var selling by remember { mutableStateOf<com.dungeon.descent.core.Gun?>(null) }
     val parts = Guns.partCounts(store)
     val owned = Guns.owned(store)
     val equipped = Guns.equipped(store)
     fun act(msg: String) { tick++; say(msg) }
+    selling?.let { g ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { selling = null },
+            title = { androidx.compose.material3.Text("Sell the ${g.name}?") },
+            text = { androidx.compose.material3.Text("You get ${Guns.sellPrice(g)} diamonds, half its price. Any rarity upgrades on it are lost.") },
+            confirmButton = { androidx.compose.material3.TextButton({ selling = null; act(Guns.sell(g.id, wallet, store)) }) { androidx.compose.material3.Text("Sell") } },
+            dismissButton = { androidx.compose.material3.TextButton({ selling = null }) { androidx.compose.material3.Text("Cancel") } })
+    }
     Heading(if (craft) "🔫 Gun Workshop" else "🔫 Gun Shop")
     InfoText("💎 Diamonds: ${wallet.diamonds}")
     if (craft) {
@@ -273,12 +295,21 @@ fun GunWorkshop(craft: Boolean, store: GameStore, wallet: Wallet, say: (String) 
     Heading("Your guns")
     if (owned.isEmpty()) InfoText("No guns yet. Craft them at Home or buy them from the Blacksmith.", color = Dim)
     for (id in owned) {
-        val g = Guns.gun(id) ?: continue
+        val base = Guns.gun(id) ?: continue
+        val g = Guns.atRarity(base, store)
         val on = equipped?.id == id
         ActionButton("${g.icon} ${g.name}${if (on) " ✓ — Unequip" else " — Equip"}", {
             Guns.equip(if (on) null else id, store)
             act(if (on) "${g.name} unequipped." else "${g.name} equipped. A gun button will appear in combat.")
         }, spoken = if (on) "Unequip ${g.name}" else "Equip ${g.name}. ${g.damage.first} to ${g.damage.last} damage, ${g.shots} shot${if (g.shots == 1) "" else "s"}, ${g.cooldown} second reload")
+        // 12.8 (Pinkalicious): rarity upgrades for diamonds, and selling back.
+        val up = Guns.rarityUpCost(base, store)
+        if (up != null) {
+            val next = com.dungeon.descent.core.Rarity.tiers[Guns.rarity(id, store) + 1]
+            ActionButton("⬆ ${next.label} — 💎$up", { act(Guns.raiseRarity(id, wallet, store)) },
+                spoken = "Upgrade ${g.name} to ${next.label} for $up diamonds. More damage.", enabled = wallet.diamonds >= up)
+        } else InfoText("🔴 Mythic, the highest rarity.", color = Dim)
+        if (!on) ActionButton("Sell — 💎${Guns.sellPrice(base)}", { selling = base }, spoken = "Sell ${g.name} for ${Guns.sellPrice(base)} diamonds")
     }
     Heading(if (craft) "Craft" else "Buy more guns")
     for (g in Guns.all.filter { it.id !in owned }) {

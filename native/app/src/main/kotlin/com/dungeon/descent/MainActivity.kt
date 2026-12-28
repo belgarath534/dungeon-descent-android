@@ -110,6 +110,14 @@ class MainActivity : ComponentActivity() {
                     )
                     // Each screen's music (the dungeon and Endless Descent choose their own).
                     LaunchedEffect(screen) {
+                        // 12.8: what you're doing, for friends' Who's Online.
+                        Friends.doing(when (val s = screen) {
+                            is Screen.Dungeon -> game.characters.getOrNull(s.index)?.let { "exploring ${it.dungeon}" } ?: "in a dungeon"
+                            Screen.Endless -> "in Endless Descent"
+                            Screen.Create -> "making a character"
+                            is Screen.Place -> when (s.id) { "heists" -> "planning a heist"; "guilds" -> "with their guild"; "chat" -> "in Global Chat"; "coop" -> "in co-op"; "pvp" -> "in the PvP arena"; "worldboss" -> "fighting the World Boss"; else -> "in the menus" }
+                            else -> "in the menus"
+                        })
                         when (val s = screen) {
                             Screen.Menu -> Music.enter("menu")
                             Screen.Create -> Music.enter("create")
@@ -168,6 +176,7 @@ class MainActivity : ComponentActivity() {
                                 "account" -> com.dungeon.descent.ui.AccountScreen(game, back)
                                 "worldboss" -> com.dungeon.descent.ui.WorldBossScreen(game, back)
                                 "guilds" -> com.dungeon.descent.ui.GuildsScreen(game, back)
+                                "friends" -> com.dungeon.descent.ui.FriendsScreen(game, back)
                                 "tournament" -> com.dungeon.descent.ui.TournamentScreen(game, back)
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->
@@ -252,6 +261,7 @@ class MainActivity : ComponentActivity() {
         Music.resume()
         CloudSave.check(game, launch = false)
         CloudSave.autoSync(game)
+        Friends.cameBack()
     }
 
     /** Leaving the app (home button, a call, the app switcher) saves the run and the store to disk. */
@@ -263,6 +273,7 @@ class MainActivity : ComponentActivity() {
         Music.pause()
         game.saveNow()
         CloudSave.syncOnLeave(game)
+        Friends.wentToBackground()
     }
 
     override fun onNewIntent(intent: Intent) {

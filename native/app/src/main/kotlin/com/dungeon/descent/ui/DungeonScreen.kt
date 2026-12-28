@@ -493,7 +493,10 @@ private fun Fight(model: RunModel, onSpells: () -> Unit) {
         }, spoken = if (cd > 0) "Spells, on cooldown, $cd turns" else "Cast a spell from your spell book")
     }
     val skills = model.skills
-    if (skills.isNotEmpty()) {
+    // 12.8: silenced skills aren't shown, so there's nothing to press that can't work.
+    if (skills.isNotEmpty() && com.dungeon.descent.core.HollowAbyssal.silenced(r)) {
+        InfoText("🔇 Your skills are silenced this turn. Attack or defend.", color = Dim)
+    } else if (skills.isNotEmpty()) {
         Heading("Skills")
         for (s in skills) {
             val cost = model.skillCost(s)
