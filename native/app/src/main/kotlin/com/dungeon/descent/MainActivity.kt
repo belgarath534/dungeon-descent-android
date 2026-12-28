@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
         openEndless.value = intent?.getBooleanExtra(OPEN_ENDLESS, false) == true
         Speech.attach(window.decorView)
         Sfx.attach(this)
+        Haptics.attach(this, game.settings)
         Music.attach(this)
         Narrator.attach(this)
         PlayGames.attach(this) { com.dungeon.descent.core.AchievementBook.all.filter { it.id in game.achievements.unlockedIDs } }

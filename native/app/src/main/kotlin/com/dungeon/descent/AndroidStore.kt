@@ -15,11 +15,13 @@ import java.util.concurrent.Executors
  * change (FileStore.swift). The keys are the web version's, so a web or
  * iPhone save can be imported as is.
  */
-class AndroidStore(private val file: File, private val delayMs: Long = 400) : GameStore {
+class AndroidStore(private val file: File, private val delayMs: Long = 3000) : GameStore {
     private val values: MutableMap<String, String> = load()
     private val main = Handler(Looper.getMainLooper())
     private val writer = Executors.newSingleThreadExecutor()
     private val flush = Runnable { writeNow() }
+    /** 12.9: one write at most every few seconds while playing (less heat); leaving the app still writes at once. */
+    private var scheduled = false
 
     private fun load(): MutableMap<String, String> = runCatching {
         Json.decodeFromString(serializer, file.readText()).toMutableMap()
@@ -52,16 +54,20 @@ class AndroidStore(private val file: File, private val delayMs: Long = 400) : Ga
 
     @Synchronized fun snapshot(): Map<String, String> = values.toMap()
 
-    private fun schedule() {
-        main.removeCallbacks(flush)
+    @Synchronized private fun schedule() {
+        if (scheduled) return
+        scheduled = true
         main.postDelayed(flush, delayMs)
     }
 
     /** Writes the save right away (the app is leaving the screen). */
     fun writeNow() {
         main.removeCallbacks(flush)
-        val text = Json.encodeToString(serializer, snapshot())
+        synchronized(this) { scheduled = false }
+        val snap = snapshot()
         writer.execute {
+            // Encoded off the main thread, so the screen never waits on it.
+            val text = Json.encodeToString(serializer, snap)
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(text)
             if (!tmp.renameTo(file)) { file.writeText(text); tmp.delete() }

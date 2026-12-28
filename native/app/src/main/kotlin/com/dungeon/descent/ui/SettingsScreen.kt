@@ -88,6 +88,8 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
         Heading("♿ Accessibility")
         Option("Verbose Room Descriptions", "Say the full room text when you enter a room.", s.verboseRooms) { flip("verbose_rooms", "Verbose room descriptions", it) }
         Option("Combat Announcements", "Say every hit and miss in combat.", s.combatAnnouncements) { flip("combat_announcements", "Combat announcements", it) }
+        // 12.9: vibration for hits, getting hurt, low HP, bosses, walls, traps and more.
+        Option("Vibration", "Feel the game: your hits and critical hits, getting hurt, a heartbeat at low health, bosses, walls, traps, level-ups and your gun being ready.", s.haptics) { flip("haptics", "Vibration", it) }
         // 12.8: listen for a move after every turn in fights (off unless chosen).
         var autoVoice by remember { mutableStateOf(game.store.getItem("swift_auto_voice") == "1") }
         Option("Automatic Voice Commands", "In fights, listen for your move after every turn, so you don't have to press Speak. Say attack, heavy, defend, potion, or a skill's name.", autoVoice) {

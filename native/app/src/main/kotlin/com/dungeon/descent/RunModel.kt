@@ -359,6 +359,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             RoomGraph.Step.Wall -> {
                 Spatial.wallBump(d)
                 persist()
+                Haptics.play(Haptics.Kind.WARNING)  // 12.9: you bump the wall
                 Speech.announce("There is a wall to the ${d.name}. ${g.exitsText}" + g.wayToNewText, latest = true)
                 Spatial.exitCues(g.here)
             }
@@ -491,6 +492,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (isBossFloor && r.roomsOnFloor >= r.floorRoomsNeeded) {
             val boss = Combat.nextBoss(r, d)
             Combat.begin(r, boss).forEach { add(it) }
+            Haptics.play(Haptics.Kind.BOSS)  // 12.9
             add("${boss.icon} ${boss.name} rises before you. ${boss.hp} HP.")
             spoken += " ${boss.name} rises before you. ${boss.hp} HP." + previewBoss(boss) + thirdEye(r)
             finish(Phase.fighting, spoken)
@@ -619,6 +621,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         val opening = Combat.begin(r, enemy)
+        if (enemy.isBoss) Haptics.play(Haptics.Kind.BOSS)  // 12.9
         opening.forEach { add(it) }
         if (enemy.name == "The Music Box" && game.store.getItem("dd_mb_tutorial") != "1") {
             game.store.setItem("dd_mb_tutorial", "1")
@@ -820,6 +823,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             r.fight.stolenGold = 0
         }
         track(r, result)
+        // 12.9: you feel the fight: your hits, a critical, being hurt, and a heartbeat when you're low.
+        when {
+            (result.enemyDamage ?: 0) > 0 && r.hp in 1..(r.maxHp / 4) -> Haptics.play(Haptics.Kind.HEARTBEAT)
+            (result.enemyDamage ?: 0) > 0 -> Haptics.play(Haptics.Kind.HURT)
+            result.crit -> Haptics.play(Haptics.Kind.CRIT)
+            action != PlayerAction.defend && action != PlayerAction.flee -> Haptics.play(Haptics.Kind.HIT)
+        }
         result.log.forEach { add(it) }
         var spoken = result.log.firstOrNull() ?: ""
         spoken += rewardFallen(result.alsoDefeated, r)
@@ -874,7 +884,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             said += " " + reward.message
             achievements.record(GameEvent.EnemyKilled(e, r))
             game.recordBestiaryKill(e.name)
-            if (reward.levelsGained > 0) { levelUp = r.level; achievements.record(GameEvent.LevelReached(r.level)) }
+            if (reward.levelsGained > 0) { levelUp = r.level; Haptics.play(Haptics.Kind.SUCCESS); achievements.record(GameEvent.LevelReached(r.level)) }
             said += bountyKill(e, r)
             said += craftingDrops(e, r)
         }
@@ -1100,6 +1110,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             is Lair.Room.Fight -> {
                 val e = room.enemy
                 Combat.begin(r, e).forEach { add(it) }
+                if (e.isBoss) Haptics.play(Haptics.Kind.BOSS)
                 val what = if (e.isBoss) "${raid.owner}'s boss, ${e.name}, guards the vault" else "${raid.owner}'s ${e.name} guards this room"
                 add("$label ${e.icon} $what! ${e.hp} HP.")
                 roomText = e.desc ?: ""
@@ -1111,7 +1122,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 if (ev == null) { r.pendingEvent = null; finishQuietRoom("$label The room is empty."); return }
                 roomText = ev.text
                 add("$label ${ev.title} — ${ev.text}")
-                if (room.id == Lair.trapEventId) Sfx.named("sfx-trap")
+                if (room.id == Lair.trapEventId) { Sfx.named("sfx-trap"); Haptics.play(Haptics.Kind.WARNING) }
                 finish(Phase.event, "$label$before ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
             }
             is Lair.Room.Vault -> lairVault(room.gold)
@@ -1658,6 +1669,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     fun descend() {
         if (phase != Phase.floorCleared) return
+        Haptics.play(Haptics.Kind.SUCCESS)
         val r = run
         val d = dice
         r.floor += 1
@@ -2060,6 +2072,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             if (phase == Phase.defeat || phase == Phase.victory) return
             val gap = Hunter.heartbeat(h.dist) ?: return
             Sfx.play(R.raw.hunter_heartbeat, if (h.dist <= 2) 1f else 0.75f)
+            if (h.dist <= 2) Haptics.play(Haptics.Kind.HEARTBEAT)
             main.postDelayed(this, (gap * 1000).toLong())
         }
     }

@@ -20,6 +20,7 @@ object GunBelt {
             reloadLeft = state.reloading()
             if (reloadLeft > 0) { main.postDelayed(this, 1000); return }
             Sfx.play(R.raw.sfx_unlock, 0.6f)
+            Haptics.play(Haptics.Kind.TAP)  // 12.9: felt too
             Speech.announce("Gun ready. You can charge again.")
         }
     }
