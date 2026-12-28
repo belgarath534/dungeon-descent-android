@@ -177,6 +177,7 @@ class MainActivity : ComponentActivity() {
                                 "worldboss" -> com.dungeon.descent.ui.WorldBossScreen(game, back)
                                 "guilds" -> com.dungeon.descent.ui.GuildsScreen(game, back)
                                 "friends" -> com.dungeon.descent.ui.FriendsScreen(game, back)
+                                "familiar" -> com.dungeon.descent.ui.FamiliarScreen(game, back)
                                 "tournament" -> com.dungeon.descent.ui.TournamentScreen(game, back)
                                 "daily" -> com.dungeon.descent.ui.DailyScreen(game, back)
                                 "commandcenter" -> com.dungeon.descent.ui.CommandCenterScreen(game, back) { a ->

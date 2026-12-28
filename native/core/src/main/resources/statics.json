@@ -820,7 +820,22 @@
     "✨ Levels gained in Endless Descent now give their skills: you choose the missing ones at the start of your next run.",
     "☠ Corruption lowered by your spirit's Purifying Song is now saved, so the next run doesn't start at the old level.",
     "📖 Your journal keeps every entry now, from your backstory on (each new run used to wipe it). Find it in Chronicles, Journal.",
-    "🤐 When your skills are silenced, the skill buttons go away for the turn. Legendary weapons like the Mountainbreaker can't be sold by accident."
+    "🤐 When your skills are silenced, the skill buttons go away for the turn. Legendary weapons like the Mountainbreaker can't be sold by accident.",
+    "🎙 Voice commands in fights: press Speak a Move and say attack, heavy, defend, potion, shoot or a skill's name. Turn on Automatic Voice Commands in Settings and it listens after every turn.",
+    "🐾 Your Familiar, on the main menu: choose which familiar walks with you, rename it, and hear what each one does after a win: the Raven brings SP, the Wisp heals, the Imp finds gold, the Spectral Cat a little of both.",
+    "📊 Your characters show their real HP, attack and defense on the main menu. Items stack on the Stats page.",
+    "🔒 Share My Big Moments in DD Chat: a new switch in Settings to keep your big moments out of #hall-of-legends."
+   ]
+  },
+  {
+   "num": "v12.7",
+   "date": "The Raid Stories Update",
+   "label": "Version 12.7",
+   "changes": [
+    "📻 Raid Stories: when someone raids your Lair, you can hear what happened, room by room. Open Heists, then My Lair, and tap a raid under Raids on Your Lair.",
+    "🗣 Each story is read aloud by your device's voice, a room at a time. Use Back and Next to skip between rooms, or press a room to hear it again.",
+    "🎵 Pick the music that plays under the story: the heist tracks, a track from each dungeon, or the boss music.",
+    "📜 Raids by players on 12.6 tell a short version of the story, until they update."
    ]
   },
   {

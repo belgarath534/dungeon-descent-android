@@ -157,6 +157,23 @@ class GameModel(ctx: Context) {
 
     private fun runKey(index: Int) = characters.getOrNull(index)?.let { "dd_swift_run_${it.created.toLong()}" }
 
+    /**
+     * 12.8 (FightFireWithFire): the hero as the menu and Stats show them: the
+     * saved run if there is one, else as a new run would start (Legacy level
+     * and skills, prestige stars, the saved items), not the class's level 1 numbers.
+     */
+    fun preview(index: Int): Run? {
+        savedRun(index)?.let { return it }
+        val ch = characters.getOrNull(index) ?: return null
+        return runCatching {
+            val r = Run(ch.copy(extra = ch.extra.toMutableMap()))
+            com.dungeon.descent.core.GlobalInventory(store).loadInto(r)
+            com.dungeon.descent.core.Legacy.start(r, ch)
+            com.dungeon.descent.core.Prestige.start(r, ch)
+            r
+        }.getOrNull()
+    }
+
     fun savedRun(index: Int): Run? = runKey(index)?.let { store.getItem(it) }?.let { Run.decodeSaved(it) }
 
     fun saveRun(run: Run, index: Int) {

@@ -473,6 +473,7 @@ private fun Fight(model: RunModel, onSpells: () -> Unit) {
         }
     }
     Heading("Actions")
+    FightVoice(model)
     ActionButton("⚔ Attack", { model.act(PlayerAction.attack) }, spoken = "Attack", primary = true)
     ActionButton("💥 Heavy strike", { model.act(PlayerAction.heavy) }, spoken = "Heavy strike, powerful but can miss")
     ActionButton("🛡 Defend", { model.act(PlayerAction.defend) }, spoken = "Defend, reduces incoming damage")
@@ -657,3 +658,56 @@ private fun Bag(model: RunModel) {
 }
 
 private fun verb(item: Item) = if (item.isEquippable == true || item.type == "weapon" || item.type == "armor") "Equip" else "Use"
+
+
+/**
+ * 12.8 voice commands in fights (VoiceCommands.swift): Speak, then say
+ * attack, heavy, defend, potion, shoot or a skill's name. With Automatic
+ * Voice Commands on (Settings), it listens again after every turn.
+ */
+@Composable
+private fun FightVoice(model: RunModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val can = androidx.compose.runtime.remember {
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(context.packageManager) != null
+    }
+    if (!can) return
+    val store = model.game.store
+    fun options(): List<com.dungeon.descent.core.VoiceCommands.Option> =
+        com.dungeon.descent.core.VoiceCommands.basics + model.skills.map { com.dungeon.descent.core.VoiceCommands.Option(it.name, "skill:" + it.effect) }
+    fun run(action: String) {
+        val r = model.run
+        when {
+            action == "attack" -> model.act(PlayerAction.attack)
+            action == "heavy" -> model.act(PlayerAction.heavy)
+            action == "defend" -> model.act(PlayerAction.defend)
+            action == "gun" -> if (model.gun != null) model.pullTrigger() else Speech.announce("You have no gun equipped.")
+            action == "potion" -> {
+                val i = r.inventory.indexOfFirst { it.type == "potion" || it.type == "heal" }
+                if (i >= 0) model.useItem(i) else Speech.announce("You have no potions.")
+            }
+            action.startsWith("skill:") -> model.useSkill(action.removePrefix("skill:"))
+        }
+    }
+    val listen = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        val heard = if (res.resultCode == android.app.Activity.RESULT_OK)
+            res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+        if (heard.isNullOrBlank()) return@rememberLauncherForActivityResult
+        val action = com.dungeon.descent.core.VoiceCommands.match(heard, options())
+        if (action == null) Speech.announce("Didn't catch a move in \"$heard\". Say attack, heavy, defend, potion, or a skill's name.") else run(action)
+    }
+    fun start() = runCatching {
+        listen.launch(android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say your move"))
+    }
+    val auto = store.getItem("swift_auto_voice") == "1"
+    // Automatic: listen again once the turn has been read out.
+    androidx.compose.runtime.LaunchedEffect(model.version, auto) {
+        if (!auto) return@LaunchedEffect
+        kotlinx.coroutines.delay(2500)
+        start()
+    }
+    ActionButton("🎙 Speak a Move", { start() }, spoken = "Speak a move: attack, heavy, defend, potion, shoot, or a skill's name")
+}

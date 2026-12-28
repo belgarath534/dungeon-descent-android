@@ -66,7 +66,12 @@ fun StatsPage(model: RunModel, close: () -> Unit) {
         spoken = "${s.name}, ${s.tier}. ${model.skillCost(s)} SP.")
     Heading("Inventory (${r.inventory.size} items)")
     if (r.inventory.isEmpty()) InfoText("Empty satchel.", color = Dim)
-    else InfoText(r.inventory.joinToString(", ") { "${it.icon} ${it.name}" }, spoken = r.inventory.joinToString(", ") { it.name } + ".")
+    else {
+        // 12.8 (FightFireWithFire): the same item once, with how many.
+        val stacks = r.inventory.groupBy { it.name + "|" + it.type }.values.map { it.first() to it.size }
+        InfoText(stacks.joinToString(", ") { (i, n) -> "${i.icon} ${i.name}" + if (n > 1) " ×$n" else "" },
+            spoken = stacks.joinToString(", ") { (i, n) -> i.name + if (n > 1) ", $n of them" else "" } + ".")
+    }
     val deaths = model.character.deaths
     if (deaths.isNotEmpty()) {
         Heading("Death Log")

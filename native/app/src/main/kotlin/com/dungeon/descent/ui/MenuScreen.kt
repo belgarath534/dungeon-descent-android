@@ -85,7 +85,9 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
             val run = saved[i]
             Block {
                 Heading(ch.name)
-                InfoText(describe(ch) + (run?.let { "\nRun in progress: floor ${it.floor}, ${it.hp} of ${it.maxHp} HP." } ?: ""))
+                val shown = remember(ch, run) { game.preview(i) }
+                InfoText(describe(ch) + (shown?.let { "\nHP ${it.maxHp} · ATK ${it.atk.first + it.totalAtkBonus}-${it.atk.last + it.totalAtkBonus} · DEF ${it.totalDef}" } ?: "") +
+                    (run?.let { "\nRun in progress: floor ${it.floor}, ${it.hp} of ${it.maxHp} HP." } ?: ""))
                 if (run != null) {
                     ActionButton("Continue run", { onPlay(i, true) },
                         spoken = "Continue ${ch.name}'s run on floor ${run.floor}", primary = true)
@@ -139,6 +141,8 @@ fun MenuScreen(game: GameModel, onPlay: (index: Int, resume: Boolean) -> Unit, o
         ActionButton("🗡 Heists", { onPlace("heists") }, spoken = "Heists: build a Lair to guard your gold, and raid other players' Lairs")
         ActionButton("🤝 Co-op Dungeon", { onPlace("coop") }, spoken = "Co-op Dungeon, fight through ten floors or a raid boss with up to four friends")
         ActionButton("⚔️ PVP Arena", { onPlace("pvp") }, spoken = "PVP Arena, fight another player with a room code")
+        ActionButton("🐾 Your Familiar: " + com.dungeon.descent.core.Familiar.load(game.store).menuBadge, { onPlace("familiar") },
+            spoken = "Your familiar, ${com.dungeon.descent.core.Familiar.load(game.store).displayName}, bond level ${com.dungeon.descent.core.Familiar.load(game.store).level}. Choose or rename it.")
         ActionButton("👥 Friends" + (if (com.dungeon.descent.Friends.waiting.isNotEmpty() || com.dungeon.descent.Friends.incoming.isNotEmpty()) " •" else ""), { onPlace("friends") },
             spoken = "Friends. Add friends by username, see who's online and send gifts." +
                 (if (com.dungeon.descent.Friends.waiting.isNotEmpty()) " ${com.dungeon.descent.Friends.waiting.size} gifts waiting." else "") +

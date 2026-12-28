@@ -298,6 +298,8 @@ object Account {
      *  chat members who haven't turned it off, at most every 10 minutes. */
     fun postLegend(event: String, info: Map<String, Any?>) {
         val u = user ?: return
+        // 12.8: players choose whether their big moments are shared (co-op and the Void Reaper are shared moments).
+        if (game?.store?.getItem("swift_share_legends") == "0" && event != "coop" && event != "voidreaper") return
         u.getIdToken(false).addOnSuccessListener { result ->
             val token = result.token ?: return@addOnSuccessListener
             val body = org.json.JSONObject()

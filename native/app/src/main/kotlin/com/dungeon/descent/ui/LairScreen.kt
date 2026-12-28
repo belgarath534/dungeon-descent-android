@@ -55,6 +55,13 @@ fun LairScreen(game: GameModel, back: () -> Unit, play: (index: Int) -> Unit) {
     var askingTerms by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
     var now by remember { mutableDoubleStateOf(clock()) }
+    // 12.7: the raid whose story is playing.
+    var story by remember { mutableStateOf<Lair.Report?>(null) }
+    story?.let { r ->
+        androidx.activity.compose.BackHandler { story = null }
+        RaidStoryScreen(r, game) { story = null; Speech.announce("Your Lair.", 0.3) }
+        return
+    }
     var charIndex by remember { mutableIntStateOf(game.characters.indices.firstOrNull { game.savedRun(it) == null } ?: -1) }
     // Save is mutable inside; a new copy makes Compose redraw.
     fun saved(s: Lair.Save) { Lair.save(s, game.store); save = s.copy() }
@@ -86,7 +93,7 @@ fun LairScreen(game: GameModel, back: () -> Unit, play: (index: Int) -> Unit) {
         LairStore.sync(game) { fresh ->
             save = Lair.load(game.store)
             now = clock()
-            if (fresh.isNotEmpty()) Speech.announce("While you were away: " + fresh.joinToString(" ") { it.line }, 1.5)
+            if (fresh.isNotEmpty()) Speech.announce("While you were away: " + fresh.joinToString(" ") { it.line } + " Open a raid under Raids on Your Lair to hear its story.", 1.5)
         }
         Music.track(Lair.sneakTrack)
         Speech.announce("Heists. Build your Lair to guard your gold, and raid other players' Lairs. " + vaultLine())
@@ -353,7 +360,9 @@ fun LairScreen(game: GameModel, back: () -> Unit, play: (index: Int) -> Unit) {
                     InfoText("Raiders can steal ${(Lair.stealShare * 100).toInt()} percent of what's in the vault. Collect often to keep it safe; a fuller vault tempts raiders, but also pays more.", color = Dim)
                     Heading("Raids on Your Lair")
                     if (save.reports.isEmpty()) InfoText("No one has raided your Lair yet.", color = Dim)
-                    for (r in save.reports) InfoText((if (r.won) "💸 " else "🛡 ") + r.line + " " + ago(r.at), color = if (r.won) Danger else androidx.compose.ui.graphics.Color.Unspecified)
+                    if (save.reports.isNotEmpty()) InfoText("Tap a raid to hear its story, room by room.", color = Dim)
+                    for (r in save.reports) ActionButton("📻 " + (if (r.won) "💸 " else "🛡 ") + r.line + " " + ago(r.at), { story = r },
+                        spoken = (if (r.won) "Robbed. " else "Defended. ") + r.line + " " + ago(r.at) + ". Press to hear the raid's story.")
                     Heading("Record")
                     InfoText("Raiders stopped: ${save.defended}. Times robbed: ${save.robbed}. Your raids: ${save.raidsWon} won, ${save.raidsLost} lost, ${save.goldStolen} gold stolen.")
                     ActionButton("🔨 Change your Lair", { select("build") }, spoken = "Change your Lair")

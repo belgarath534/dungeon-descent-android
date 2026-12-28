@@ -30,8 +30,8 @@ object LairStore {
     fun decode(id: String, v: Map<String, Any?>): Lair.Listing? {
         if (v["kind"] != kind) return null
         val plan = (v["plan"] as? String)?.let { Lair.planFromJson(it) } ?: return null
-        return Lair.Listing(id, v["owner"] as? String ?: "Someone", num(v["level"]).toInt(), plan,
-            num(v["stored"]).toInt(), num(v["since"]), num(v["shieldUntil"]))
+        return Lair.Listing(id, v["owner"] as? String ?: "Someone", com.dungeon.descent.core.jsRound(num(v["level"])), plan,
+            com.dungeon.descent.core.jsRound(num(v["stored"])), num(v["since"]), num(v["shieldUntil"]))
     }
 
     fun load(game: GameModel, done: () -> Unit = {}) {
@@ -73,7 +73,7 @@ object LairStore {
             val reports = (Live.map(value) ?: emptyMap()).mapNotNull { (id, raw) ->
                 val v = Live.map(raw) ?: return@mapNotNull null
                 Lair.Report(id, v["raider"] as? String ?: "Someone", v["won"] as? Boolean ?: false,
-                    num(v["gold"]).toInt(), num(v["at"]), v["note"] as? String ?: "")
+                    num(v["gold"]).toInt(), num(v["at"]), v["note"] as? String ?: "", decodeLog(v["log"]))
             }
             val save = Lair.load(game.store)
             val fresh = Lair.receive(reports, save, now)
@@ -113,9 +113,18 @@ object LairStore {
         val id = "r" + UUID.randomUUID().toString().replace("-", "").lowercase().take(14)
         val r = Lair.report(raid, raider, won, killedBy, id, now)
         val path = "pvp_rooms/${raid.lairId}"
-        game.tree.set("$path/raids/$id", mapOf("raider" to r.raider, "won" to r.won, "gold" to r.gold, "at" to r.at, "note" to r.note))
+        val values = mutableMapOf<String, Any>("raider" to r.raider, "won" to r.won, "gold" to r.gold, "at" to r.at, "note" to r.note)
+        // 12.7: the raid, room by room, for the owner's Raid Story (a JSON string, like the plan).
+        r.log?.let { values["log"] = com.dungeon.descent.core.GameJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(com.dungeon.descent.core.Beat.serializer()), it) }
+        game.tree.set("$path/raids/$id", values)
         val update = mutableMapOf<String, Any?>("stored" to max(0, raid.vault + if (won) -r.gold else Lair.entryFee), "since" to r.at)
         if (won) update["shieldUntil"] = r.at + Lair.shieldHours * 3600
         game.tree.update(path, update)
+    }
+
+    /** A raid's log as stored online (a JSON string); null when there's none or it doesn't read. */
+    fun decodeLog(value: Any?): List<com.dungeon.descent.core.Beat>? {
+        val json = value as? String ?: return null
+        return runCatching { com.dungeon.descent.core.GameJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(com.dungeon.descent.core.Beat.serializer()), json) }.getOrNull()
     }
 }

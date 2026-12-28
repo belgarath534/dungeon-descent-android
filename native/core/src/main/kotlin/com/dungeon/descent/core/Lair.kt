@@ -243,7 +243,16 @@ object Lair {
      * The enemy a raider meets: game monsters at the raider's level, with
      * their abilities; custom ones as they were made. An alarm makes it 25% tougher.
      */
-    fun enemy(m: Monster, run: Run, alarm: Boolean): Enemy {
+    /** The most HP and attack a Lair's monster can bring to a raid (12.7). */
+    internal const val maxMonsterHp = 1_000_000
+    internal const val maxMonsterAtk = 100_000
+    /** The most gold a vault can hold, whatever the network says. */
+    internal const val maxVault = 10_000_000
+
+    fun enemy(m0: Monster, run: Run, alarm: Boolean): Enemy {
+        // A Lair comes from someone else's phone: clamp numbers that would overflow a fight.
+        val lo = m0.atkLo.coerceIn(1, maxMonsterAtk)
+        val m = m0.copy(hp = m0.hp.coerceIn(1, maxMonsterHp), atkLo = lo, atkHi = m0.atkHi.coerceIn(lo, maxMonsterAtk))
         val template = templates(m.dungeon, m.tier).firstOrNull { it.name == m.name }
             ?: EnemyTemplate(m.name, m.icon, m.hp, m.atkLo..max(m.atkLo, m.atkHi), 3..9, m.desc)
         val e: Enemy
@@ -419,7 +428,15 @@ object Lair {
         var monstersBeaten: Int = 0,
         var trapsDisarmed: Int = 0,
         var trapsSprung: Int = 0,
+        /** 12.7: what happened, room by room, for the owner's raid story (LairStory.kt). */
+        var log: List<Beat>? = null,
     ) {
+        /** Adds a moment to the log (up to [logLimit]). */
+        fun addBeat(b: Beat) {
+            val l = log ?: emptyList()
+            if (l.size < logLimit) log = l + b
+        }
+
         /** Rooms left before the vault (the vault counts as one). */
         val roomsLeft get() = max(0, steps.size - index) + 1
         /** The gold the vault gives when reached. */
@@ -427,7 +444,7 @@ object Lair {
 
         companion object {
             fun make(lairId: String, lairName: String, owner: String, theme: String, steps: List<Step>, vault: Int) =
-                Raid(lairId, lairName, owner, theme, steps, max(0, vault))
+                Raid(lairId, lairName, owner, theme, steps, vault.coerceIn(0, maxVault))
         }
     }
 
@@ -442,6 +459,7 @@ object Lair {
         run.upcomingRooms = emptyList()
         run.lives = 1
         run.maxLives = 1
+        note(run, Beat(BeatKind.START, n = "${run.race} ${run.cls}", v = run.level, hp = run.hp, mx = run.maxHp, r = raid.steps.size))
     }
 
     sealed class Room {
@@ -465,12 +483,15 @@ object Lair {
                 val m = step.monster ?: Monster.make("t1", raid.theme, step.ref, "👹", 30, 4, 9)
                 val e = enemy(m, run, raid.alarm)
                 raid.alarm = false
+                raid.addBeat(Beat(if (e.isBoss) BeatKind.BOSS else BeatKind.MONSTER, n = e.name, v = e.hp, hp = run.hp, mx = run.maxHp, r = raid.index))
                 Room.Fight(e)
             }
             Kind.TRAP -> Room.Event(trapEventId)
             Kind.PUZZLE -> { raid.question = question(step.ref, dice); Room.Event(puzzleEventId) }
-            Kind.EVENT -> if (step.ref == "shadow-two-doors")
-                Room.Event("shadow-two-doors-${dice.roll(0 until ShadowEvents.doors.size)}") else Room.Event(step.ref)
+            Kind.EVENT -> {
+                raid.addBeat(Beat(BeatKind.EVENT, n = eventChoice(step.ref)?.name ?: step.ref, hp = run.hp, mx = run.maxHp, r = raid.index))
+                if (step.ref == "shadow-two-doors") Room.Event("shadow-two-doors-${dice.roll(0 until ShadowEvents.doors.size)}") else Room.Event(step.ref)
+            }
         }
     }
 
@@ -478,7 +499,11 @@ object Lair {
     internal fun current(run: Run): Step? = run.lairRaid?.let { r -> r.steps.getOrNull(r.index - 1) }
 
     /** A monster of the Lair fell. */
-    fun monsterBeaten(run: Run) { run.lairRaid?.let { it.monstersBeaten += 1 } }
+    fun monsterBeaten(run: Run) {
+        run.lairRaid?.let { it.monstersBeaten += 1 }
+        val name = current(run)?.monster?.name ?: current(run)?.ref
+        note(run, Beat(BeatKind.BEATEN, n = name, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
+    }
 
     /** The trap and puzzle rooms, as events. */
     fun event(id: String, run: Run): Encounters.Event? {
@@ -514,28 +539,34 @@ object Lair {
                 // The Frost Sprite and a Warding Bell find traps, as in any dungeon.
                 if (run.spirit == "frost-sprite") {
                     raid.trapsDisarmed += 1
+                    note(run, Beat(BeatKind.TRAP_SPRITE, n = t.name, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
                     return Encounters.Outcome("❄️ Frost Sprite senses the ${t.name} and you step around it.")
                 }
                 if (run.wardingBell > 0) {
                     run.wardingBell -= 1
                     raid.trapsDisarmed += 1
+                    note(run, Beat(BeatKind.TRAP_BELL, n = t.name, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
                     return Encounters.Outcome("🔔 The Warding Bell rings sharply. You find the ${t.name} and step around it.")
                 }
                 if (choice == 0) {
                     if (dice.chance(disarmChance(run))) {
                         raid.trapsDisarmed += 1
+                        note(run, Beat(BeatKind.TRAP_DISARMED, n = t.name, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
                         return Encounters.Outcome("You search slowly and find it: ${t.icon} ${t.name}. You disarm it.")
                     }
                     return spring(t, run, "You search, but miss it.")
                 }
-                if (dice.chance(0.30)) return Encounters.Outcome("You sprint through. Something clicks behind you, too late. You made it.")
+                if (dice.chance(0.30)) note(run, Beat(BeatKind.TRAP_RUSHED, n = t.name, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
+                    .also { return Encounters.Outcome("You sprint through. Something clicks behind you, too late. You made it.") }
                 spring(t, run, "You rush in.")
             }
             puzzleEventId -> {
                 val q = raid.question ?: return Encounters.Outcome("")
                 raid.question = null
                 val step = current(run)
-                if (choice == q.correct) return Encounters.Outcome("Correct. Something heavy unlocks deep in the Lair. The way to the vault is clear.")
+                val pname = step?.let { puzzle(it.ref)?.name } ?: "puzzle"
+                if (choice == q.correct) note(run, Beat(BeatKind.PUZZLE_RIGHT, n = pname, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
+                    .also { return Encounters.Outcome("Correct. Something heavy unlocks deep in the Lair. The way to the vault is clear.") }
                 raid.jammed = true
                 val right = q.answers.getOrNull(q.correct) ?: ""
                 var msg = "Wrong. The answer was $right. Deep in the Lair, the vault's lock jams: you'll only get half as much."
@@ -546,8 +577,10 @@ object Lair {
                 if (step?.ref == "lever-room") {
                     run.hp = max(0, run.hp - 12)
                     msg += " A trapdoor drops you onto stone: 12 damage. HP: ${run.hp} of ${run.maxHp}."
+                    note(run, Beat(BeatKind.PUZZLE_WRONG, n = pname, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
                     return Encounters.Outcome(msg, playerDied = run.isDead)
                 }
+                note(run, Beat(BeatKind.PUZZLE_WRONG, n = pname, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
                 Encounters.Outcome(msg)
             }
             else -> null
@@ -564,6 +597,7 @@ object Lair {
             "freeze" -> if (run.armorEffect != "juggernaut" && !Races.immune(run)) run.frozen = true
             "alarm" -> run.lairRaid?.alarm = true
         }
+        note(run, Beat(BeatKind.TRAP_SPRUNG, n = t.name, v = t.damage, hp = run.hp, mx = run.maxHp, r = roomNumber(run)))
         return Encounters.Outcome("$prefix Trap! ${t.icon} ${t.name}: ${t.msg} HP: ${run.hp} of ${run.maxHp}.", playerDied = run.isDead)
     }
 
@@ -576,9 +610,12 @@ object Lair {
 
     /** What's in the vault now: what was there, plus what it earned since (up to the cap). */
     fun vault(stored: Int, since: Double, now: Double, plan: Plan): Int {
-        val hours = max(0.0, now - since) / 3600
+        // Clamped: a Lair's numbers come from the network.
+        val st = stored.coerceIn(0, maxVault)
+        val gap = now - since
+        val hours = if (gap.isFinite()) min(max(0.0, gap) / 3600, capHours) else 0.0
         val earned = floor(rate(plan) * hours).toInt()
-        return min(max(cap(plan), stored), stored + earned)
+        return min(max(cap(plan), st), st + earned)
     }
 
     // Your Lair (saved on this device, "dd_lair")
@@ -594,6 +631,8 @@ object Lair {
         val at: Double,
         /** What stopped them, or how far they got. */
         val note: String,
+        /** 12.7: the raid, room by room, for its story (null from a game that doesn't keep one). */
+        val log: List<Beat>? = null,
     ) {
         val line get() = if (won) "$raider broke into your vault and stole $gold gold. $note"
             else "$raider raided your Lair and fell. $note Their $gold gold entry fee is in your vault."
@@ -686,7 +725,7 @@ object Lair {
     /** Lairs you can raid: not yours, not shielded, near your level (any level if none are near), richest first. */
     fun targets(all: List<Listing>, mine: String, level: Int, now: Double): List<Listing> {
         val open = all.filter { it.id != mine && it.shieldUntil <= now && problem(it.plan) == null }
-        val near = open.filter { abs(it.level - level) <= levelRange }
+        val near = open.filter { abs(it.level.toLong() - level.toLong()) <= levelRange }
         return (near.ifEmpty { open }).sortedByDescending { it.vault(now) }
     }
 
@@ -698,7 +737,10 @@ object Lair {
         val got = "${raid.monstersBeaten} monster${if (raid.monstersBeaten == 1) "" else "s"} beaten, " +
             "${raid.trapsDisarmed} trap${if (raid.trapsDisarmed == 1) "" else "s"} disarmed."
         val note = if (won) got else "Stopped by ${killedBy ?: "your Lair"} after ${max(0, raid.index - 1)} of ${raid.steps.size} rooms."
-        return Report(id, raider, won, if (won) raid.loot else entryFee, now, note)
+        val log = (raid.log ?: emptyList()).toMutableList()
+        if (log.size < logLimit) log += if (won) Beat(BeatKind.VAULT, v = raid.loot, r = raid.steps.size + 1, b = raid.jammed)
+            else Beat(BeatKind.FELL, n = killedBy, hp = 0, r = max(1, raid.index))
+        return Report(id, raider, won, if (won) raid.loot else entryFee, now, note, log)
     }
 
     /** The plan as the iPhone writes it online (pvp_rooms/<id>/plan). */

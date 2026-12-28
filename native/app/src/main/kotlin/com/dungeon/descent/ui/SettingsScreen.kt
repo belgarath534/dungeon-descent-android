@@ -88,6 +88,20 @@ fun SettingsScreen(game: GameModel, close: () -> Unit) {
         Heading("♿ Accessibility")
         Option("Verbose Room Descriptions", "Say the full room text when you enter a room.", s.verboseRooms) { flip("verbose_rooms", "Verbose room descriptions", it) }
         Option("Combat Announcements", "Say every hit and miss in combat.", s.combatAnnouncements) { flip("combat_announcements", "Combat announcements", it) }
+        // 12.8: listen for a move after every turn in fights (off unless chosen).
+        var autoVoice by remember { mutableStateOf(game.store.getItem("swift_auto_voice") == "1") }
+        Option("Automatic Voice Commands", "In fights, listen for your move after every turn, so you don't have to press Speak. Say attack, heavy, defend, potion, or a skill's name.", autoVoice) {
+            autoVoice = it
+            game.store.setItem("swift_auto_voice", if (it) "1" else "0")
+            Speech.announce("Automatic voice commands ${if (it) "on" else "off"}.")
+        }
+        // 12.8: privacy. Big moments go to DD Chat's #hall-of-legends unless turned off.
+        var shareLegends by remember { mutableStateOf(game.store.getItem("swift_share_legends") != "0") }
+        Option("Share My Big Moments in DD Chat", "When you conquer a dungeon or reach an Endless Descent or Spire milestone, #hall-of-legends in DD Chat posts it. Turn this off to keep them to yourself.", shareLegends) {
+            shareLegends = it
+            game.store.setItem("swift_share_legends", if (it) "1" else "0")
+            Speech.announce("Sharing big moments ${if (it) "on" else "off"}.")
+        }
         Option("Short Combat Lines", "Read each exchange in a few words: Hit 12. Took 5. HP 40 of 90. Skeleton 22.", s.briefCombat) { flip("brief_combat", "Short combat lines", it) }
 
         Heading("🎮 Gameplay")

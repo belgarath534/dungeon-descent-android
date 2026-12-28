@@ -107,3 +107,28 @@ class FriendGiftsTest {
         assertEquals(25, maxOf(25, minOf(25 + 3, 10)))
     }
 }
+
+/** 12.7: ports LairStoryTests (the raid log and its story). */
+class LairStoryTest {
+    @Test fun logAndStory() {
+        val raid = Lair.Raid.make("l1", "Den", "Leo", "Crypt of Malachar", listOf(Lair.Step.trap("spike-pit")), 400)
+        val run = Run(PlayerCharacter.create("R", "Warrior", "Human", "Thief", "Crypt of Malachar", Difficulty.WANDERER))
+        Lair.start(run, raid)
+        assertEquals("start", run.lairRaid!!.log!!.first().k)
+        val rep = Lair.report(run.lairRaid!!, "Pinky", true, null, "r1", 0.0)
+        assertEquals("vault", rep.log!!.last().k)
+        val story = LairStory.story(rep)
+        assertEquals("The Raider", story.first().title)
+        assertEquals("The Vault", story.last().title)
+        assertTrue(story.last().text.contains("Pinky"))
+        // The same raid always reads the same way.
+        assertEquals(story, LairStory.story(rep))
+        // An old report without a log still has its line.
+        val old = rep.copy(log = null)
+        assertEquals(1, LairStory.story(old).size)
+        assertEquals("Ancient Shrine", LairStory.plain("⛩ Ancient Shrine"))
+        // The JSON is the iPhone's.
+        val json = GameJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(Beat.serializer()), rep.log!!)
+        assertTrue(json.contains("\"k\":\"start\""), json)
+    }
+}
