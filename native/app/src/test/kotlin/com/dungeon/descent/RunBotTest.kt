@@ -109,8 +109,9 @@ class RunBotTest {
             assertTrue("Hunter Mode ends when it dies", m.run.hunter == null && m.phase != Phase.fighting)
             assertTrue(m.log.any { it.contains("THE HUNTER IS DEAD") })
         } else {
-            // It caught us instead: a life lost, and it circles back to 8 rooms.
-            assertTrue(m.log.any { it.contains("The hunter reaches you") })
+            // 12.8: it caught us instead, and we fight it (no more instant defeat).
+            assertTrue(m.log.any { it.contains("The hunter catches you") })
+            assertTrue(m.phase == Phase.fighting && m.run.enemy?.name == "The Hunter")
         }
     }
 
