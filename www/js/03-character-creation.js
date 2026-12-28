@@ -1425,7 +1425,7 @@ function finalizeChar() {
   applyBackstory(ch);
   saveChars();
   // Write the new character to storage now, not after the usual short wait,
-  // so closing the game right after creating one can't lose it.
+  // so closing the game right after creating one can't lose it (Android).
   try { DDStore.flushNow(); } catch (e) {}
   closeOv('ov-confirm');
   var modeMsg = runMode === 'legacy' ? ' Legacy Mode active.' : ' Classic Run.';

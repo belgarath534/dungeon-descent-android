@@ -996,7 +996,8 @@ function showSkillChoice(candidates) {
 function pickSkill(effect, name, desc, allCandidates) {
   // Add chosen skill to unlocked
   if (!DS.unlockedSkills) DS.unlockedSkills = [];
-  DS.unlockedSkills.push(effect);
+  // 12.6: never the same skill twice (Soul Reaper could already have stolen it).
+  if (DS.unlockedSkills.indexOf(effect) === -1) DS.unlockedSkills.push(effect);
 
   // Remove ALL offered candidates from pool (not just chosen)
   allCandidates.forEach(function(eff) {
@@ -1563,7 +1564,7 @@ function fxPlayerDamage(dmg, isSkill) {
   if (DS._allMastery) m *= 1 + DS._allMastery;
   if (isSkill && DS._archmage) m *= 1.20;
   // Paladin — Divine Presence: holy skills 20% stronger (never applied)
-  if (isSkill && DS.cls === 'Paladin' && ACCESS.classTraits && DS._lastSkill && /holy|divine|smite|judg|consecrat|bless|light|sacred/i.test(DS._lastSkill.name + ' ' + DS._lastSkill.effect)) m *= 1.20;
+  if (isSkill && mcTraitOn('Paladin') && DS._lastSkill && /holy|divine|smite|judg|consecrat|bless|light|sacred/i.test(DS._lastSkill.name + ' ' + DS._lastSkill.effect)) m *= 1.20;
   // Shadow Mage — attacks from darkness (at night) deal +25%
   if (!isSkill && DS._shadowMage && isNightTime()) m *= 1.25;
   if (f.crusadeTurns > 0 && f.crusade > 0) {

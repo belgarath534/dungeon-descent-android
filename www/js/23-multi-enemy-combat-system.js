@@ -280,6 +280,8 @@ function multiEnemiesTakeTurns() {
       if (e.hp <= 0) return;
       var rawDmg = rnd(e.atk[0], e.atk[1]);
       rawDmg = applyEnemyMechanicsOnTurn(e, rawDmg);
+      // 12.5: a coward that fled is out of the fight; it doesn't hit on its way out.
+      if (_multiEnemies.indexOf(e) === -1) return;
       var def = (DS.defBonus || 0) + (DS.equippedArmorDef || 0);
       var dmg = Math.max(1, rawDmg - def);
       if (DS.defending) dmg = Math.floor(dmg * 0.5);
@@ -1740,7 +1742,9 @@ function renderBlacksmithInv() {
   // Show inventory items
   var invTitle = document.createElement('div');
   invTitle.style.cssText = 'font-family:Cinzel,serif;font-size:0.65rem;letter-spacing:0.2em;color:var(--gold-dim);margin-bottom:8px;';
-  invTitle.textContent = 'INVENTORY (' + inv.length + ' items)';
+  // 12.8 (The Big Guy): only weapons and armor here, weapons first.
+  var _others = inv.filter(function(i) { return i.type !== 'weapon' && i.type !== 'armor'; }).length;
+  invTitle.textContent = 'WEAPONS AND ARMOR (' + (inv.length - _others) + ')';
   content.appendChild(invTitle);
 
   if (!inv.length) {
@@ -1751,7 +1755,11 @@ function renderBlacksmithInv() {
     return;
   }
 
-  inv.forEach(function(item, idx) {
+  inv.map(function(item, idx) { return { item: item, idx: idx }; })
+    .filter(function(x) { return x.item.type === 'weapon' || x.item.type === 'armor'; })
+    .sort(function(a, b) { return (a.item.type === 'weapon' ? 0 : 1) - (b.item.type === 'weapon' ? 0 : 1) || a.idx - b.idx; })
+    .forEach(function(x) {
+    var item = x.item, idx = x.idx;
     var row = document.createElement('div');
     row.style.cssText = 'background:#0a0500;border:1px solid #221100;padding:8px 10px;margin-bottom:6px;display:flex;align-items:center;gap:8px;';
     row.setAttribute('tabindex','0');
@@ -1779,6 +1787,12 @@ function renderBlacksmithInv() {
 
     content.appendChild(row);
   });
+  if (_others > 0) {
+    var note = document.createElement('div');
+    note.style.cssText = 'font-family:Cinzel,serif;font-size:0.62rem;color:#666;padding:6px 2px;';
+    note.textContent = _others + ' other item' + (_others === 1 ? '' : 's') + ' (potions, scrolls and more) ' + (_others === 1 ? 'is' : 'are') + ' in your inventory, and in the Sell tab.';
+    content.appendChild(note);
+  }
 }
 
 function getSellPrice(item) {
