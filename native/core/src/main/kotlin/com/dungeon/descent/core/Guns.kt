@@ -114,7 +114,7 @@ object Guns {
 
     // Saves
 
-    private val strings = ListSerializer(String.serializer())
+    internal val strings = ListSerializer(String.serializer())
 
     fun partCounts(store: GameStore): Map<String, Int> {
         val o = store.getItem("dd_gun_parts")?.let { runCatching { GameJson.parseToJsonElement(it).jsonObject }.getOrNull() } ?: return emptyMap()
@@ -139,7 +139,64 @@ object Guns {
         store.setItem("dd_owned_guns", GameJson.encodeToString(strings, o + id))
     }
 
-    fun equipped(store: GameStore): Gun? = store.getItem("dd_equipped_gun")?.let(::gun)
+    /** The equipped gun, at its rarity (12.8). */
+    fun equipped(store: GameStore): Gun? = store.getItem("dd_equipped_gun")?.let(::gun)?.let { atRarity(it, store) }
+
+    // 12.8 rarity and selling back (Pinkalicious), the iPhone's swift_gun_rarity.
+    internal const val rarityKey = "swift_gun_rarity"
+
+    fun rarities(store: GameStore): Map<String, Int> {
+        val o = store.getItem(rarityKey)?.let { runCatching { GameJson.parseToJsonElement(it).jsonObject }.getOrNull() } ?: return emptyMap()
+        return o.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.doubleOrNull?.let { k to it.toInt() } }.toMap()
+    }
+
+    internal fun saveRarities(r: Map<String, Int>, store: GameStore) =
+        store.setItem(rarityKey, JsonObject(r.mapValues { JsonPrimitive(it.value) }).toString())
+
+    /** The gun's rarity tier (0 Common … 5 Mythic). */
+    fun rarity(id: String, store: GameStore): Int = (rarities(store)[id] ?: 0).coerceIn(0, Rarity.tiers.size - 1)
+
+    /** The gun with its rarity's damage boost (the same multipliers as weapons). */
+    fun atRarity(g: Gun, store: GameStore): Gun {
+        val i = rarity(g.id, store)
+        if (i <= 0) return g
+        val t = Rarity.tiers[i]
+        val lo = jsRound(g.damage.first * t.multiplier)
+        val hi = maxOf(lo, jsRound(g.damage.last * t.multiplier))
+        return g.copy(name = "${t.label} ${g.name}", damage = lo..hi)
+    }
+
+    /** Diamonds for the next rarity, null at Mythic. */
+    fun rarityUpCost(g: Gun, store: GameStore): Int? {
+        val i = rarity(g.id, store)
+        return if (i < Rarity.tiers.size - 1) maxOf(3, g.diamondCost / 2) * (i + 1) else null
+    }
+
+    fun raiseRarity(id: String, wallet: Wallet, store: GameStore): String {
+        val g = gun(id)
+        if (g == null || id !in owned(store)) return "You don't own that gun."
+        val cost = rarityUpCost(g, store) ?: return "The ${g.name} is already Mythic."
+        if (!wallet.spendDiamonds(cost)) return "Not enough diamonds. You need $cost to upgrade the ${g.name}."
+        val next = rarity(id, store) + 1
+        saveRarities(rarities(store) + (id to next), store)
+        val now = atRarity(g, store)
+        return "You upgraded the ${g.name} to ${Rarity.tiers[next].label}! It now hits for ${now.damage.first} to ${now.damage.last}."
+    }
+
+    /** Half its diamond price. */
+    fun sellPrice(g: Gun): Int = maxOf(1, g.diamondCost / 2)
+
+    /** Sells a gun you own (not the equipped one). Its rarity goes with it. */
+    fun sell(id: String, wallet: Wallet, store: GameStore): String {
+        val g = gun(id)
+        if (g == null || id !in owned(store)) return "You don't own that gun."
+        if (equipped(store)?.id == id) return "Unequip the ${g.name} before selling it."
+        store.setItem("dd_owned_guns", GameJson.encodeToString(strings, owned(store).filter { it != id }))
+        saveRarities(rarities(store) - id, store)
+        val price = sellPrice(g)
+        wallet.addDiamonds(price)
+        return "You sold the ${g.name} for $price diamonds."
+    }
 
     fun equip(id: String?, store: GameStore) {
         if (id != null && id in owned(store)) store.setItem("dd_equipped_gun", id) else store.removeItem("dd_equipped_gun")

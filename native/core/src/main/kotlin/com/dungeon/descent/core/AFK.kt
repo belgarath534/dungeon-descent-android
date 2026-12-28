@@ -488,7 +488,8 @@ class AFKRun(
             }
             if (floor > 1 && floor % 10 == 0) {
                 hp = maxHp
-                potions = minOf(potions + 3, 10)
+                // 12.8: up to 10, never down (a player with 25 lost 15 here).
+                potions = maxOf(potions, minOf(potions + 3, 10))
                 add("✨ Floor $floor cleared. Full heal granted. Potions restocked. The descent deepens.", 0x44ff88)
                 s.spoken.add("Floor $floor milestone. Full heal! HP restored. Potions refilled to $potions.")
             } else if (floor % 10 == 1 && floor > 1) {

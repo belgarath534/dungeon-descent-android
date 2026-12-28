@@ -67,6 +67,18 @@ object CharacterTuning {
     val difficulties = listOf(Difficulty.WANDERER, Difficulty.IRONBLOOD, Difficulty.CONDEMNED, Difficulty.FORSAKEN,
         Difficulty.NIGHTMARE, Difficulty.INSANE, Difficulty.IMPOSSIBLE)
 
+    /** 12.8 (The Big Guy): what each difficulty means. */
+    fun describe(d: Difficulty): String = when (d) {
+        Difficulty.WANDERER -> "3 lives, normal enemy damage. Recommended for new players."
+        Difficulty.IRONBLOOD -> "1 life, 10 percent more enemy damage."
+        Difficulty.CONDEMNED -> "1 life, 25 percent more enemy damage."
+        Difficulty.FORSAKEN -> "1 life, 50 percent more enemy damage. Most never return."
+        Difficulty.NIGHTMARE -> "1 life, 75 percent more damage, and enemies found nowhere else in the game."
+        Difficulty.INSANE -> "A sanity bar drains as you descend; at zero the dungeon ends. New enemies and a corrupted screen. Not recommended."
+        Difficulty.IMPOSSIBLE -> "One life, no revives. Enemies have 120 percent more health and hit 2.2 times as hard. No potions in a fight, and potions heal half. No merchant on floors 4 to 6. Double gold and experience."
+        else -> ""
+    }
+
     fun setDifficulty(ch: PlayerCharacter, d: Difficulty): Outcome {
         if (hasSavedRun(ch)) return Outcome(false, busy)
         if (d !in difficulties) return Outcome(false, "${d.id} is a mode, not a difficulty.")

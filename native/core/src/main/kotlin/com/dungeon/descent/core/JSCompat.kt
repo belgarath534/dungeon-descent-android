@@ -6,7 +6,11 @@ import kotlin.math.floor
 // Android come out identical to the iPhone and web versions (JSCompat.swift).
 
 /** JavaScript `Math.round`: halves round toward +infinity (-2.5 → -2, 2.5 → 3). */
-fun jsRound(x: Double): Int = floor(x + 0.5).toInt()
+fun jsRound(x: Double): Int {
+    // 12.7: NaN comes out as 0 (Kotlin's toInt already clamps the rest).
+    val v = floor(x + 0.5)
+    return if (v.isNaN()) 0 else v.toInt()
+}
 
 /** JavaScript `parseInt(s)`: an optional sign and leading digits ("12abc" → 12), or null for NaN. */
 fun jsParseInt(s: String?): Int? {

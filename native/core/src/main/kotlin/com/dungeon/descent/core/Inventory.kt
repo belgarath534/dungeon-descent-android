@@ -375,6 +375,8 @@ object Inventory {
      */
     fun sell(run: Run, index: Int, wallet: Wallet, store: GameStore): Int? {
         if (index !in run.inventory.indices) return null
+        // 12.8: legendary weapons can't be sold (there is only one).
+        if (GlobalInventory.isLegendary(run.inventory[index])) return null
         val item = run.inventory.removeAt(index)
         val price = sellPrice(item)
         run.gold += price

@@ -10,6 +10,8 @@ import kotlinx.serialization.json.JsonPrimitive
 object WhisperingForest {
     const val name = "The Whispering Forest"
     const val tickSeconds = 8.0
+    /** 12.8: the meter climbs 3% per room walked into, not per second. */
+    const val perRoom = 3
     const val potionCleanse = 10
 
     fun here(run: Run) = run.dungeon == name

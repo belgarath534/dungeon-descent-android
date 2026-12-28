@@ -296,6 +296,10 @@ object Blacksmith {
         val baseAtk = item.extra["baseAtk"]
         if (baseAtk is JsonArray) b = b.copy(atkBase = baseAtk.mapNotNull { it.asNumber()?.toInt() })
         else item.atkBase?.let { atk -> b = b.copy(atkBase = atk.map { jsRound(it / tier.multiplier) }) }
+        // 12.8: armor's defense, the same way.
+        val baseDef = item.extra["baseDef"].asNumber()
+        if (baseDef != null) b = b.copy(defBase = baseDef.toInt())
+        else item.defBase?.let { d -> b = b.copy(defBase = jsRound(d / tier.multiplier)) }
         if (b.name.startsWith(tier.label + " ")) b = b.copy(name = b.name.drop(tier.label.length + 1))
         val en = item.extra["rarityEffectName"].asString()
         val ed = item.extra["rarityEffectDesc"].asString()
@@ -304,16 +308,28 @@ object Blacksmith {
             val prefix = "[${tier.label}] $en — $ed "
             b = b.copy(desc = if (b.desc.startsWith(prefix)) b.desc.drop(prefix.length) else b.desc.substring(r + 2))
         }
-        val drop = setOf("rarity", "rarityLabel", "raritySymbol", "rarityEffect", "rarityEffectName", "rarityEffectDesc", "baseAtk")
+        val drop = setOf("rarity", "rarityLabel", "raritySymbol", "rarityEffect", "rarityEffectName", "rarityEffectDesc", "baseAtk", "baseDef")
         return b.copy(extra = b.extra.filterKeys { it !in drop })
     }
 
     internal fun withRarity(tier: Rarity.Tier, item: Item, dice: Dice): Item {
         val b = base(item)
         if (tier.id == "common") return b
-        val out = Rarity.apply(tier, b, dice)
-        val atk = b.atkBase ?: return out
-        return out.copy(extra = out.extra + ("baseAtk" to JsonArray(atk.map { JsonPrimitive(it.toDouble()) })))
+        var out = Rarity.apply(tier, b, dice)
+        b.atkBase?.let { atk -> out = out.copy(extra = out.extra + ("baseAtk" to JsonArray(atk.map { JsonPrimitive(it.toDouble()) }))) }
+        if (b.isArmor) b.defBase?.let { d -> out = out.copy(extra = out.extra + ("baseDef" to JsonPrimitive(d.toDouble()))) }
+        return out
+    }
+
+    /** 12.8 (Pinkalicious): armor goes up a rarity too, like weapons, with the same prices. */
+    fun raiseArmorRarity(forge: Forge, wallet: Wallet, dice: Dice): Result {
+        val arm = forge.armor ?: return Result(false, "No armor equipped.")
+        val cost = rarityUpCost(arm) ?: return Result(false, "Your armor is already Mythic.")
+        if (forge.gold < cost || !wallet.spendGold(cost)) return Result(false, "Not enough gold. Need $cost gold.")
+        forge.gold -= cost
+        val tier = Rarity.tiers[rarityIndex(arm) + 1]
+        forge.armor = withRarity(tier, arm, dice)
+        return Result(true, "Armor upgraded to ${tier.label}! ${tier.symbol} Defense plus ${forge.armor?.armorDefense ?: 0}.")
     }
 
     /** reforgeWeapon: a random new rarity for the equipped weapon. */
@@ -400,6 +416,8 @@ object Blacksmith {
     /** sellItem: same prices as the Wandering Merchant (getSellPrice). */
     fun sell(index: Int, forge: Forge, wallet: Wallet, store: GameStore): Result {
         if (index !in forge.bag.indices) return Result(false, "That item is gone.")
+        // 12.8: legendary weapons (the Mountainbreaker) can't be sold: there is only one.
+        if (GlobalInventory.isLegendary(forge.bag[index])) return Result(false, "The ${forge.bag[index].name} is legendary. There is only one, so it can't be sold.")
         val item = forge.bag.removeAt(index)
         val price = Inventory.sellPrice(item)
         forge.gold += price

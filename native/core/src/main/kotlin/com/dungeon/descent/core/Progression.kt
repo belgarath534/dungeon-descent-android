@@ -61,6 +61,8 @@ object Progression {
             needed = xpNeeded(run.level)
         }
         if (gained > 0) run.levelPoints += 3
+        // 12.8: gear from a friend grows back toward its full level.
+        if (gained > 0) FriendGifts.release(run)
         Races.onLevelUp(run, gained)
         if (gained > 0 && run.backstorySPBonus > 0) {
             run.maxSp += run.backstorySPBonus * gained

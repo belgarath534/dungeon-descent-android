@@ -94,4 +94,11 @@ object Soundtrack {
     /** The sound an enemy makes when it appears, themed by dungeon. */
     fun enemyCue(dungeon: String, boss: Boolean): String =
         (if (boss) tables.bossSfx[dungeon] else tables.enemySfx[dungeon]) ?: (if (boss) "sfx-boss-undead" else "sfx-enemy-undead")
+
+    /** 12.8: a boss's death, themed like its roar (Soundtrack.swift bossDeath). */
+    fun bossDeath(dungeon: String): String {
+        val roar = enemyCue(dungeon, boss = true)
+        if (roar == "sfx-boss-bloom-roar") return "sfx-boss-death-sky"
+        return roar.replace("sfx-boss-", "sfx-boss-death-")
+    }
 }

@@ -289,6 +289,22 @@ object Skills {
         if (run.skillChoices.isEmpty()) run.skillRepicks = null
     }
 
+    /**
+     * 12.8 (The Big Guy): levels gained in Endless Descent never offered
+     * skills. A hero gets about one skill per level; the missing ones are
+     * chosen at the start of the next run, like forgotten skills.
+     */
+    fun catchUp(run: Run): Int {
+        if (run.level <= 1) return 0
+        val offerable = run.skillPool.count { Multiclass.offerable(run, it, skill(it, run.cls)?.tier) }
+        val have = run.unlockedSkills.size + (if (run.skillChoices.isEmpty()) 0 else 1) + (run.skillRepicks ?: 0)
+        val expected = minOf(run.level, run.unlockedSkills.size + offerable)
+        val owed = maxOf(0, expected - have)
+        if (owed <= 0) return 0
+        run.skillRepicks = (run.skillRepicks ?: 0) + owed
+        return owed
+    }
+
     /** SP a skill costs right now, after discounts. */
     fun cost(s: Skill, run: Run): Int {
         if (run.freeSkills > 0 || run.weaponEffect == "apocalypse") return 0

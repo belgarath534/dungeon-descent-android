@@ -10,6 +10,14 @@ import kotlinx.serialization.json.JsonPrimitive
  * 12.5: after each fight you win it helps a little ([afterWin]).
  */
 object Familiar {
+    /** 12.8: what each one does after every fight you win. */
+    fun helps(id: String): String = when (id) {
+        "raven" -> "After each win, brings you a little SP."
+        "wisp" -> "After each win, heals a little HP."
+        "imp" -> "After each win, finds you a little gold."
+        "cat" -> "After each win, a little HP and SP."
+        else -> ""
+    }
     data class Species(
         val id: String, val label: String, val name: String, val icon: String, val unlock: String,
         internal val lines: List<String>, internal val deepLines: List<String>,

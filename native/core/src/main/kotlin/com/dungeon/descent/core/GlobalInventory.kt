@@ -57,6 +57,8 @@ class GlobalInventory(private val store: GameStore) {
         run.inventory = dedupedGear(items)
         run.equippedWeapon = equippedWeapon
         run.equippedArmor = equippedArmor
+        // 12.8: gear from a friend works near this hero's level.
+        FriendGifts.release(run)
     }
 
     /** Healing potions in the stash. */

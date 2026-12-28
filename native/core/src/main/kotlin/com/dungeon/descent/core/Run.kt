@@ -332,7 +332,27 @@ class Run(
 
 /** One line of a character's journal: "10/26 Floor 3" and what happened. */
 @Serializable
-data class JournalEntry(val time: String, val text: String)
+data class JournalEntry(val time: String, val text: String) {
+    companion object {
+        /** 12.8: the entries a character's saved "journal" holds (an array of {time, text}, or the web's single string). */
+        fun list(v: kotlinx.serialization.json.JsonElement?): List<JournalEntry> = when (v) {
+            is kotlinx.serialization.json.JsonArray -> v.mapNotNull { e ->
+                val o = e as? kotlinx.serialization.json.JsonObject ?: return@mapNotNull null
+                val t = (o["text"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+                if (t.isNullOrEmpty()) null else JournalEntry((o["time"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: "", t)
+            }
+            is kotlinx.serialization.json.JsonPrimitive -> if (v.isString && v.content.isNotEmpty()) listOf(JournalEntry("", v.content)) else emptyList()
+            is kotlinx.serialization.json.JsonObject -> (v["text"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString && it.content.isNotEmpty() }?.let { listOf(JournalEntry("", it.content)) } ?: emptyList()
+            else -> emptyList()
+        }
+
+        /** The most a journal keeps (the oldest go first, except the very first: the backstory). */
+        const val keep = 300
+
+        fun trimmed(list: List<JournalEntry>): List<JournalEntry> =
+            if (list.size <= keep) list else listOf(list.first()) + list.takeLast(keep - 1)
+    }
+}
 
 /** What happened on the current floor (showFloorCompleteScreen). */
 @Serializable
