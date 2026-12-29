@@ -154,3 +154,8 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    downloads it with the app, which stays at about 70 MB. It is copied from
    www/audio when the app is built, so a debug APK has no music; Play
    builds do. Your own tracks (the iPhone's My Tracks) aren't ported.
+
+7. 12.9 repairs: the familiar's bond grows (1 a searched room, 2 a win, 15 a
+   dungeon), a dream's buff reaches the next run once, and the run plays the
+   iPhone's sound effects (blows, cries, loot, death, victory, shops, Home).
+   `sfx-error` has no file on either phone, so it stays silent.

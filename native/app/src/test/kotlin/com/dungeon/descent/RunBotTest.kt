@@ -211,9 +211,64 @@ class RunBotTest {
         assertTrue(f.gritoUsed && f.buffAtk >= 2 && f.buffTurns == 3 && m.log.first().contains("VIVA MÉXICO"))
         assertTrue("a free action", m.phase == Phase.fighting && m.run.enemy?.hp == hp)
         assertTrue("once a fight", !m.canGrito)
+        assertTrue("El Grito is heard", Sfx.id("sfx-confirm") != 0)
         val lines = m.log.size
         m.grito()
         assertTrue(m.log.size == lines)
+    }
+
+    @Test fun winsAndSearchesGrowTheFamiliarsBond() {
+        val m = newRun("Friend", hunter = false)
+        val store = m.game.store
+        fun bond() = com.dungeon.descent.core.Familiar.load(store).bond
+        assertTrue(bond() == 0)
+        m.search()
+        assertTrue("1 for searching a room: ${bond()}", bond() == 1)
+        m.search()
+        assertTrue("once a room: ${bond()}", bond() == 1)
+        var steps = 0
+        while (bond() < 30 && steps++ < 400) step(m)
+        assertTrue("wins add up: ${bond()} after $steps steps", bond() >= 30)
+        assertTrue(m.log.any { it.contains("grows closer to you. Bond level 2") })
+    }
+
+    @Test fun aDreamHelpsTheNextRunOnce() {
+        val m = newRun("Dreamer", hunter = false)
+        val game = m.game
+        val i = game.characters.indexOfFirst { it.name == "Dreamer" }
+        val plain = m.run.atkBonus
+        game.updateCharacter(i) { it.extra["dream"] = kotlinx.serialization.json.JsonPrimitive("warriors-dream") }
+        val dreamt = RunModel(game, i, resume = false)
+        assertTrue("the dream is told: ${dreamt.log.takeLast(12)}", dreamt.log.any { it.contains("Dream buff: +3 ATK") })
+        assertTrue("$plain then ${dreamt.run.atkBonus}", dreamt.run.atkBonus >= 3)
+        assertTrue("used up", "dream" !in game.characters[i].extra)
+        assertTrue(RunModel(game, i, resume = false).log.none { it.contains("Dream buff") })
+    }
+
+    /** Every sound the game asks for by name has its file. */
+    @Test fun noSoundIsMissing() {
+        Sfx.attach(RuntimeEnvironment.getApplication())
+        val dungeons = GameData.dungeons + "The Shadow World" + "The Sky Ruins"
+        val names = dungeons.flatMap { d ->
+            listOf(com.dungeon.descent.core.Soundtrack.enemyCue(d, false), com.dungeon.descent.core.Soundtrack.enemyCue(d, true),
+                com.dungeon.descent.core.Soundtrack.bossDeath(d))
+        } + ("attack hurt crit heavy-hit heavy-miss select confirm loot search trap unlock levelup potion purchase stairs victory death " +
+            "gameover enemy-die sanity-warning sanity-critical fall wings-glide wind-gust plant-hiss vine-creak firework footstep ach-silver")
+            .split(" ").map { "sfx-$it" }
+        val silent = names.distinct().filter { Sfx.id(it) == 0 }
+        assertTrue("no file for $silent", silent.isEmpty())
+        // And in a real run: a fight is heard, and nothing asked for is missing.
+        val heard = mutableSetOf<String>()
+        val missing = mutableSetOf<String>()
+        Sfx.heard = { n, res -> heard += n; if (res == 0) missing += n }
+        try {
+            val m = newRun("Loud", hunter = false)
+            repeat(80) { step(m) }
+        } finally { Sfx.heard = null }
+        assertTrue("no file for $missing", missing.isEmpty())
+        for (s in listOf("sfx-footstep", "sfx-enemy-die")) assertTrue("$s was heard: $heard", s in heard)
+        assertTrue("your blows: $heard", "sfx-attack" in heard || "sfx-crit" in heard)
+        assertTrue("an enemy's cry: $heard", heard.any { it.startsWith("sfx-enemy-") && it != "sfx-enemy-die" })
     }
 
     /** Brings Medusa down in The Hollow, then lowers or raises the shield. */

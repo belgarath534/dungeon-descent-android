@@ -70,11 +70,37 @@ object Sfx {
     }
 
     /** A sound by its iOS and web name ("sfx-heavy-hit"); one Android doesn't have is skipped. */
-    @android.annotation.SuppressLint("DiscouragedApi")
     fun named(name: String, volume: Float = 1f) {
-        val c = app ?: return
-        val id = c.resources.getIdentifier(name.replace('-', '_'), "raw", c.packageName)
-        if (id != 0) play(id, volume)
+        val res = id(name)
+        heard?.invoke(name, res)
+        if (res != 0) play(res, volume)
+    }
+
+    /** Tests listen here: each sound asked for by name, and its file (0 if there's none). */
+    internal var heard: ((String, Int) -> Unit)? = null
+
+    /** The file of a sound's iOS and web name; 0 if Android doesn't have it. */
+    @android.annotation.SuppressLint("DiscouragedApi")
+    internal fun id(name: String): Int =
+        app?.let { it.resources.getIdentifier(name.replace('-', '_'), "raw", it.packageName) } ?: 0
+
+    /** An enemy's cry. They can be long: the next one, or leaving, ends it. */
+    private var cry: MediaPlayer? = null
+
+    fun cry(name: String, volume: Float = 1f, pan: Float = 0f) {
+        stopCry()
+        val res = id(name)
+        heard?.invoke(name, res)
+        if (!on || res == 0) return
+        val p = open(res, volume, pan, 1f) ?: return
+        cry = p
+        p.setOnCompletionListener { if (cry === it) cry = null; it.release() }
+        try { p.start() } catch (_: Exception) { stopCry() }
+    }
+
+    fun stopCry() {
+        try { cry?.release() } catch (_: Exception) {}
+        cry = null
     }
 
     /** The hunter's walk: his steps and growl, playing or still to come, that stop together. */

@@ -70,7 +70,10 @@ object Spatial {
     }
 
     /** An enemy's cry from the doorway you walked through. */
-    fun enemy(res: Int, from: Compass?) = file(res, point(from ?: Compass.north, 3.0))
+    fun enemy(name: String, from: Compass?) {
+        val p = point(from ?: Compass.north, 3.0)
+        Sfx.cry(name, p.volume.toFloat(), p.pan)
+    }
 
     /** echoLocate: a ping, then each direction answers. */
     fun echo(e: RoomGraph.Echo) {

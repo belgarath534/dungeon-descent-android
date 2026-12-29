@@ -197,6 +197,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         r.skillLevels = Home.skillLevels(game.store)
         r.learnedSpells = Spells.learned(ch)
         Home.resetSleep(game.store)
+        // Last night's dream: its buff applies once.
+        ch.extra["dream"].asString()?.let { dream ->
+            Home.applyDream(dream, r)?.let { r.startNotes += "💤 $it" }
+            game.updateCharacter(characterIndex) { it.extra.remove("dream") }
+        }
         CoinShop.apply(CoinShop.owned(game.store), r, dice, game.wallet)
         CoinShop.applyMastery(game.store, r)
         r.startNotes += DailyDeals.applyDungeon(game.store, r, game.wallet)
@@ -416,8 +421,15 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Speech.announce(m.summary + if (first) " " + AudioMap.legend else "", length)
     }
 
+    /** An enemy's cry: from the doorway you came through in 3D Mode. */
+    private fun enemyCue(r: Run, boss: Boolean) {
+        val name = Soundtrack.enemyCue(r.dungeon, boss)
+        if (threeD && r.roomGraph != null) Spatial.enemy(name, lastMove) else Sfx.cry(name)
+    }
+
     fun enterRoom() {
         if (phase != Phase.exploring || run.stalker != null || run.conductor != null) return
+        if (!threeD) Sfx.named("sfx-footstep")
         val r = run
         val d = dice
         // The Shadow World: the Darkness Swallower finds you before the room does.
@@ -442,6 +454,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             achievements.increment("medusaReunion")
             achievements.check()
             add(line)
+            Sfx.named("sfx-unlock")
             spoken += " " + line
         }
 
@@ -485,6 +498,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             val msg = "⚡ ELITE GUARDIAN — ${g.name} stands between you and the final chamber. It is significantly stronger than its kin."
             add(msg)
             roomText = msg
+            enemyCue(r, boss = false)
             spoken += " Elite Guardian encountered on floor ${r.floor}. ${g.name} blocks the path to the boss. HP: ${g.hp}. Defeat it to face the final boss."
             finish(Phase.fighting, spoken + thirdEye(r))
             return
@@ -494,6 +508,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             Combat.begin(r, boss).forEach { add(it) }
             Haptics.play(Haptics.Kind.BOSS)  // 12.9
             add("${boss.icon} ${boss.name} rises before you. ${boss.hp} HP.")
+            enemyCue(r, boss = true)
             spoken += " ${boss.name} rises before you. ${boss.hp} HP." + previewBoss(boss) + thirdEye(r)
             finish(Phase.fighting, spoken)
             startBossTimer()
@@ -506,6 +521,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             val ev = id?.let { Encounters.event(it) }
             if (id != null && ev != null) {
                 r.pendingEvent = id
+                if (id == "black-box") Sfx.named("sfx-trap")
                 add("$label ${ev.title} — ${ev.text}")
                 finish(Phase.event, spoken + " ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
                 return
@@ -522,6 +538,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             when {
                 enemy != null -> {
                     Combat.begin(r, enemy).forEach { add(it) }
+                    enemyCue(r, boss = false)
                     finish(Phase.fighting, said + " ${enemy.hp} HP." + thirdEye(r))
                 }
                 out.openShop && Impossible.noMerchant(r, r.floor) -> {
@@ -532,7 +549,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                     shop = withMusicPlayer(Inventory.shopStock(r, d), r)
                     finish(Phase.shopping, "$said You have ${r.gold} gold.")
                 }
-                else -> finishQuietRoom(said + questFound(r, out.item, out.gold))
+                else -> {
+                    if (out.item != null || out.gold > 0) Sfx.named("sfx-loot")
+                    finishQuietRoom(said + questFound(r, out.item, out.gold))
+                }
             }
             return
         }
@@ -540,6 +560,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         // 12.3: the Sky Ruins' killer plants and wind.
         SkyRuins.hazard(r, d)?.let { id ->
             Encounters.event(id)?.let { ev ->
+                Sfx.named(if (id == "sky-gust" || id == "sky-edge") "sfx-wind-gust" else if (id == "sky-spore") "sfx-plant-hiss" else "sfx-vine-creak")
                 r.pendingEvent = id
                 add("$label ${ev.title} — ${ev.text}")
                 finish(Phase.event, spoken + " ${ev.title}. ${ev.text} " + ev.choices.joinToString(" or ") + ".")
@@ -553,6 +574,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 val find = Inventory.lootRoom(r, d, game.wallet)
                 add("$label ${find.message}")
                 if (find.mysteryCoin) game.addMysteryCoins(1)
+                if (find.item != null || find.gold > 0) Sfx.named("sfx-loot")
                 finishQuietRoom(spoken + " " + find.message + questFound(r, find.item, find.gold))
             }
             Rooms.Outcome.event -> {
@@ -579,6 +601,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             add("$label $line")
             achievements.increment("wepingChildSoothed")
             achievements.check()
+            Sfx.named("sfx-unlock")
             finishQuietRoom("$spoken $line")
             return
         }
@@ -602,6 +625,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Chimera.spawn(r, game.store, d)?.let { parts ->
             val name = Chimera.name(parts)
             Combat.beginAmbush(r, parts).forEach { add(it) }
+            enemyCue(r, boss = true)
             val list = parts.joinToString(" ") { "${it.name}, ${it.hp} HP, ${it.desc ?: ""}" }
             add("$label $name appears!")
             finish(Phase.fighting, spoken + " $name appears! Three parts, each attacks on its own. $list Choose a part to target with the target buttons.")
@@ -623,6 +647,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val opening = Combat.begin(r, enemy)
         if (enemy.isBoss) Haptics.play(Haptics.Kind.BOSS)  // 12.9
         opening.forEach { add(it) }
+        enemyCue(r, boss = false)
         if (enemy.name == "The Music Box" && game.store.getItem("dd_mb_tutorial") != "1") {
             game.store.setItem("dd_mb_tutorial", "1")
             musicBoxTutorial = true
@@ -644,6 +669,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     private fun startAmbush(r: Run, label: String): String? {
         val foes = Combat.ambushers(r, dice) ?: return null
         Combat.beginAmbush(r, foes).forEach { add(it) }
+        enemyCue(r, boss = false)
         val names = foes.joinToString(", ") { "${it.name} (${it.hp} HP)" }
         val line = "$label Ambush! ${foes.size} enemies attack: $names. Use the target buttons to choose who to hit."
         add("⚔ $line")
@@ -672,6 +698,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         add(out.message)
+        Sfx.named("sfx-confirm")
         // 12.5: a gift left at another player's grave goes to them.
         out.graveGift?.let {
             Cloud.sendGraveGift(game, it)
@@ -690,7 +717,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             finish(Phase.event, out.message + " Press Play the notes when you're ready. Headphones help: each note comes from its own side.")
             return
         }
-        out.spirit?.let { if (it !in earnedSpirits) earnSpirit(it) }
+        out.spirit?.let { if (it !in earnedSpirits) { earnSpirit(it); Sfx.named("sfx-unlock") } }
         var fragLine = ""
         if (talkedToJulio) JulioFragments.collect(game.store, d)?.let { jf ->
             fragLine = " Julio hands you something as you talk. ${jf.fragment.text} You have ${jf.count} of ${JulioFragments.all.size} of his fragments."
@@ -702,27 +729,31 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 achievements.check()
             }
         }
-        out.stat?.let { achievements.increment(it); achievements.check() }
+        out.stat?.let { achievements.increment(it); achievements.check(); Sfx.named("sfx-unlock") }
         out.music?.let { playOnce(it) }
         if (r.level > levelBefore) leveledUp(r)
-        if (out.playerDied) { playerDied(r.lairRaid?.let { "a trap in ${it.owner}'s Lair" } ?: "a mimic", out.message); return }
+        if (out.playerDied) { Sfx.named("sfx-hurt"); playerDied(r.lairRaid?.let { "a trap in ${it.owner}'s Lair" } ?: "a mimic", out.message); return }
         out.enemy?.let { enemy ->
             Combat.begin(r, enemy).forEach { add(it) }
+            enemyCue(r, boss = false)
             finish(Phase.fighting, out.message + " ${enemy.name}, ${enemy.hp} HP." + thirdEye(r))
             return
         }
         if (out.skyFall) {
+            Sfx.named("sfx-fall")
             Speech.announce(out.message)
             phase = Phase.floorCleared
             descend()
             return
         }
         if (out.skyCarried) {
+            Sfx.named("sfx-wings-glide")
             Speech.announce(out.message)
             phase = Phase.exploring
             enterRoom()
             return
         }
+        if (out.item != null || out.gold > 0) Sfx.named("sfx-loot")
         finishQuietRoom(out.message + fragLine + pageLine + questFound(r, out.item, out.gold))
     }
 
@@ -744,6 +775,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val q = done ?: return ""
         DailyQuests.payReward(q, r, game.wallet)
         achievements.record(GameEvent.DailyQuestCompleted)
+        Sfx.named("sfx-unlock")
         val msg = "Daily quest complete! ${q.desc} Reward: ${q.reward}!"
         add("✦ $msg")
         return " $msg"
@@ -778,8 +810,12 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (phase != Phase.exploring && phase != Phase.floorCleared) return
         val r = run
         val fresh = !r.searched
+        Sfx.named("sfx-search")
+        if (fresh) familiarBond(1)
         val find = Inventory.search(r, dice, game.wallet)
         add(find.message)
+        if (find.trap != null && find.trap != "avoided") Sfx.named("sfx-trap")
+        else if (find.item != null || find.gold > 0) Sfx.named("sfx-loot")
         var q = if (find.playerDied) "" else questFound(r, find.item, find.gold)
         if (fresh && !find.playerDied) q += searchDrops(r)
         if (find.playerDied) { playerDied(find.trap ?: "a trap", find.message); return }
@@ -793,11 +829,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Drops.rollEnchanter(r, dice)?.let {
             game.globalInventory.add(it)
             add("✨ Enchanter dropped! Use at the Blacksmith to upgrade for free.")
+            Sfx.named("sfx-loot")
             said += " Enchanter found! Rare crystal — grants 3 free weapon upgrades at the Blacksmith."
         }
         Drops.spiritOrb(earnedSpirits, dice)?.let { sp ->
             earnSpirit(sp.id)
             add("✨ Spirit Orb Found! You discovered ${sp.icon} ${sp.name}. Activate it from Spirits.")
+            Sfx.named("sfx-unlock")
             said += " Spirit Orb found! ${sp.name} has been added to your spirits."
         }
         return said
@@ -830,6 +868,13 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             result.crit -> Haptics.play(Haptics.Kind.CRIT)
             action != PlayerAction.defend && action != PlayerAction.flee -> Haptics.play(Haptics.Kind.HIT)
         }
+        when {
+            bomb -> Sfx.named("sfx-heavy-hit")
+            action == PlayerAction.attack -> Sfx.named(if (result.crit) "sfx-crit" else "sfx-attack")
+            action == PlayerAction.heavy -> Sfx.named(if (result.missed) "sfx-heavy-miss" else "sfx-heavy-hit")
+            action == PlayerAction.defend -> Sfx.named("sfx-select")
+        }
+        if ((result.enemyDamage ?: 0) > 0) Sfx.named("sfx-hurt")
         result.log.forEach { add(it) }
         var spoken = result.log.firstOrNull() ?: ""
         spoken += rewardFallen(result.alsoDefeated, r)
@@ -929,6 +974,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         medusaResolved = false
+        familiarBond(2)
         val r = run
         Familiar.afterWin(r, Familiar.load(game.store))?.let { (line, gold) ->
             if (gold > 0) game.wallet.addGold(gold)
@@ -960,6 +1006,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Spells.drop(r, dice)?.let { scroll ->
             val rarity = scroll.extra["rarity"].asString() ?: "common"
             add("📜 ${scroll.name} dropped! [${rarity.uppercase()}]")
+            Sfx.named("sfx-loot")
             dropLine += " Spell scroll dropped! ${scroll.name}. $rarity rarity. Check your inventory."
         }
         achievements.record(GameEvent.EnemyKilled(e, r))
@@ -976,7 +1023,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         HighScore.add("enemy_kills", 10, game.store)
         if (e.isElite) HighScore.add("elite_kills", 150, game.store)
         // 12.8: a boss dies with its dungeon's own sound.
-        if (e.isBoss) Sfx.named(Soundtrack.bossDeath(r.dungeon))
+        Sfx.stopCry()
+        Sfx.named(if (e.isBoss) Soundtrack.bossDeath(r.dungeon) else "sfx-enemy-die")
         if (e.isBoss) { HighScore.add("boss_kills", 500, game.store); HighScore.add("dungeon_clears", 1000, game.store) }
         said += quest(r, "kills")
         if (e.isElite) said += quest(r, "elite")
@@ -989,6 +1037,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             if (r.dungeon == "The Hollow") said += quest(r, "hollow")
             BossRelics.drop(r)?.let { relic ->
                 add("🏆 ${relic.icon} Boss drops: ${relic.name}! ${relic.desc}")
+                Sfx.named("sfx-unlock")
                 said += " Boss relic acquired! ${relic.name}. ${relic.desc}"
             }
         }
@@ -1009,6 +1058,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         if (e.isElite) Spirits.eliteReward(earnedSpirits, dice)?.let { sp ->
             earnSpirit(sp.id)
+            Sfx.named("sfx-unlock")
             add("★ Elite Spirit: ${sp.icon} ${sp.name} unlocked! ${sp.ability}")
             said += " Elite Spirit unlocked! ${sp.name} has joined you. ${sp.ability}"
         }
@@ -1039,6 +1089,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             game.recordBestiaryKill(if (corrupted) "The Corrupted Chimera" else "The Chimera")
             achievements.check()
             val line = "🐉 ${if (corrupted) "The Corrupted Chimera" else "The Chimera"} collapses. All parts destroyed. +$g gold and $xp XP."
+            Sfx.named("sfx-victory")
             add(line); said += " $line"
             if (r.level > levels) { levelUp = r.level; if (r.skillChoices.isEmpty()) Skills.offer(r, dice) }
         }
@@ -1050,6 +1101,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             r.preBossDone = 0
             val n = r.preBossWaves
             said += " ⚔ The path to the final chamber is blocked. $n wave${if (n > 1) "s" else ""} of minions stand between you and the boss."
+            Sfx.named("sfx-stairs")
             nextPreBossWave(r, said)
             return
         }
@@ -1061,6 +1113,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 return
             }
             said += " 💀 The minions are defeated. The final chamber opens. The boss awaits."
+            Sfx.named("sfx-victory")
         }
         when {
             e.flag("lairMonster") -> {
@@ -1078,6 +1131,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 game.wallet.addGold(gold)
                 add("⚖ " + DDDI.victoryLine)
                 add("✦ +$gold gold · +10 max HP · +10 max SP")
+                Sfx.named("sfx-victory")
                 finish(Phase.exploring, "$said ${DDDI.victoryLine} Reward: $gold gold, plus 10 max HP and 10 max SP. The dungeon's real boss still waits.")
             }
             e.isBoss -> {
@@ -1111,6 +1165,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 val e = room.enemy
                 Combat.begin(r, e).forEach { add(it) }
                 if (e.isBoss) Haptics.play(Haptics.Kind.BOSS)
+                enemyCue(r, boss = e.isBoss)
                 val what = if (e.isBoss) "${raid.owner}'s boss, ${e.name}, guards the vault" else "${raid.owner}'s ${e.name} guards this room"
                 add("$label ${e.icon} $what! ${e.hp} HP.")
                 roomText = e.desc ?: ""
@@ -1180,12 +1235,14 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         Combat.begin(r, m).forEach { add(it) }
+        Sfx.named("sfx-attack")
         add("⚔ Wave ${r.preBossDone + 1} of ${r.preBossWaves}: ${m.name}, ${m.hp} HP.")
         finish(Phase.fighting, "$said Wave ${r.preBossDone + 1} of ${r.preBossWaves}. ${m.name}, ${m.hp} HP.")
     }
 
     /** A level-up's lines, and the skill offer. Returns what to say. */
     private fun leveledUp(r: Run): String {
+        Sfx.named("sfx-levelup")
         add("Level up! You are now level ${r.level}. You have ${r.levelPoints} level points to spend.")
         if (r.level >= r.levelCap) add(if (r.levelCap >= 50) "⭐ Level ${r.level} is the highest level. Prestige to start over at level 1 for a permanent star." else "⭐ Level ${r.level} is the highest level for this run.")
         if (r.skillChoices.isEmpty()) Skills.offer(r, dice)
@@ -1225,6 +1282,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             r.bargainStrike = 0
         }
         achievements.record(GameEvent.Died)
+        Sfx.stopCry()
+        Sfx.named(if (outcome == Progression.DeathOutcome.RunOver) "sfx-gameover" else "sfx-death")
         val stay = { if (r.enemy != null) r.inCombat = true; if (r.inCombat) Phase.fighting else Phase.exploring }
         val walkOn = { if (r.roomsOnFloor >= r.floorRoomsNeeded) Phase.floorCleared else Phase.exploring }
         when (outcome) {
@@ -1322,6 +1381,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     private fun victory(spoken: String) {
+        familiarBond(15)
         val r = run
         medusaStillLooking(r)
         r.gauntletStage?.let { stage ->
@@ -1330,6 +1390,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         phase = Phase.victory
         if (Spirits.awake(r)?.let { it.rarity != "starter" } == true) quest(r, "rarespirit")
         achievements.record(GameEvent.RunWon(r, r.diedThisRun, System.currentTimeMillis() / 1000.0 - r.startedAt))
+        Sfx.named("sfx-victory")
         add("Victory! You have conquered ${r.dungeon}.")
         game.postLegend("victory", mapOf("dungeon" to r.dungeon, "difficulty" to r.difficulty.id, "cls" to r.cls))
         Spirits.victoryReward(r, earnedSpirits, dice)?.let { sp ->
@@ -1509,6 +1570,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (!result.acted) { Speech.announce(result.announcement ?: "You can't use that now."); return }
         result.log.forEach { add(it) }
         track(r, result)
+        Sfx.named(if (result.playerDamage >= 30) "sfx-crit" else if (result.playerDamage > 0) "sfx-attack" else "sfx-confirm")
+        if ((result.enemyDamage ?: 0) > 0) Sfx.named("sfx-hurt")
         var questLine = if (newSkill) quest(r, "skilluse") else ""
         if ((result.enemyDamage ?: 0) > 0 && r.hp in 1..10) questLine += quest(r, "survive")
         var spoken = result.log.joinToString(" ") + questLine
@@ -1525,6 +1588,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (repick && Legacy.isLegacy(character)) game.updateCharacter(characterIndex) { Legacy.keepSkills(it, r) }
         persist()
         bump()
+        Sfx.named("sfx-unlock")
         add("✨ You unlocked ${s.name}. ${s.desc}")
         val left = r.skillRepicks ?: 0
         val next = when {
@@ -1539,6 +1603,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun takeClassLevel(cls: String) {
         val r = run
         val line = Multiclass.take(r, cls, dice) ?: return
+        Sfx.named("sfx-confirm")
         add(line)
         persist()
         bump()
@@ -1548,6 +1613,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun moveSkill(effect: String, by: Int) {
         val r = run
         val to = Skills.move(r, effect, by) ?: return
+        Sfx.named("sfx-select")
         persist()
         bump()
         val name = Skills.skill(effect, r.cls)?.name ?: "Skill"
@@ -1559,6 +1625,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun openLevelPoints() {
         if (phase != Phase.exploring || levelUp != null || run.levelPoints <= 0) return
         pointsOnly = true
+        Sfx.named("sfx-select")
         levelUp = run.level
         Speech.announce("Level Points. You have ${run.levelPoints} to spend.")
     }
@@ -1594,6 +1661,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     // MARK: Items
 
+    private val drinks = setOf("potion", "elixir", "heal", "sp-potion", "atk-potion", "def-potion", "luck-potion", "swift-potion")
+
     fun useItem(index: Int) {
         if (phase == Phase.victory || phase == Phase.defeat) return
         val r = run
@@ -1619,6 +1688,11 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             achievements.trackGlobal("totalPotions")
         }
         if (out.used && (item.type == "elixir" || item.type == "heal")) achievements.record(GameEvent.ElixirUsed)
+        if (out.used) Sfx.named(when {
+            item.isWeapon || item.isArmor -> "sfx-confirm"
+            item.type in drinks || item.type in Alchemy.tacticalTypes -> "sfx-potion"
+            else -> "sfx-unlock"
+        })
         var msg = out.message
         if (out.used && isReveal) msg += " " + Inventory.reveal(r, dice)
         add(msg)
@@ -1636,6 +1710,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         achievements.increment("elixirsCombined")
+        Sfx.named("sfx-unlock")
         add("🏆 Three elixirs combine into a single Golden Elixir!")
         persist()
         bump()
@@ -1670,6 +1745,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun descend() {
         if (phase != Phase.floorCleared) return
         Haptics.play(Haptics.Kind.SUCCESS)
+        Sfx.named("sfx-stairs")
         val r = run
         val d = dice
         r.floor += 1
@@ -1774,6 +1850,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         if (i < 0) return
         val entry = list[i].copy()
         val out = Inventory.buy(run, entry, game.wallet, hour)
+        if (out.used) Sfx.named("sfx-purchase")
         list[i] = entry
         shop = list
         add(out.message)
@@ -1832,6 +1909,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return
         }
         achievements.check()
+        Sfx.named("sfx-purchase")
         persist()
         bump()
         Speech.announce("Sold $name for $p gold. You now have ${run.gold} gold.")
@@ -1875,6 +1953,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** Leaves the dungeon with the run saved. */
     fun fleeDungeon() {
         Sfx.stopLoop()
+        Sfx.stopCry()
         stopHeartbeat()
         conductorSleep()
         persist()
@@ -1889,6 +1968,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         persist()
         game.saveNow()
+        Sfx.named("sfx-confirm")
         val t = LocalTime.now()
         eventText = "Progress saved at floor ${run.floor}. ${t.hour}:${"%02d".format(t.minute)}. The dungeon acknowledges your caution."
         Speech.announce("Progress saved. Floor ${run.floor}.")
@@ -1924,6 +2004,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         main.removeCallbacks(riddleTick)
         riddle = null
         val (right, message) = BossRiddles.answer(run, q, choice)
+        Sfx.named(if (right) "sfx-unlock" else "sfx-hurt")
         persist()
         add(message)
         achievements.increment(if (right) "riddlesCorrect" else "riddlesWrong")
@@ -1989,6 +2070,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         persist()
         if (won) {
             achievements.increment("rhythmWon")
+            Sfx.named("sfx-unlock")
             achievements.check()
             Speech.announce("You answered the call. Power surges through you. Plus 40 percent attack and plus 30 percent defense for 2 turns.")
         } else {
@@ -2196,6 +2278,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val r = run
         stopHeartbeat()
         val (xp, gold) = Hunter.slain(r)
+        Sfx.named("sfx-victory")
         r.enemy = null
         r.inCombat = false
         r.gold += gold
@@ -2255,6 +2338,17 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         bump()
         if (!already) Sfx.play(R.raw.sfx_eagle_cry)
         Speech.announce(msg)
+    }
+
+    // MARK: The familiar
+
+    /** gainFamiliarBond: 1 for searching a room, 2 for a win, 15 for a dungeon; a chime and a line at a new level. */
+    private fun familiarBond(n: Int) {
+        val line = Familiar.gainBond(n, game.store, achievements) ?: return
+        Sfx.named("sfx-unlock")
+        add("🐾 $line")
+        Speech.announce(line, 1.5)
+        achievements.check()
     }
 
     // MARK: Independencia de México
@@ -2321,6 +2415,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 add("🎵 $line")
                 persist()
                 bump()
+                main.postDelayed({ Sfx.named("sfx-confirm") }, 600)
                 Speech.announce("Right! $line Press Play the notes.", 1.2)
             }
             is EchoChamber.Press.Wrong -> {
@@ -2344,6 +2439,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             is EchoChamber.Press.Won -> {
                 echoGen++
                 val out = EchoChamber.chest(r, dice, game.wallet)
+                Sfx.named("sfx-loot")
                 add(out.message)
                 out.stat?.let { achievements.increment(it); achievements.check() }
                 finishQuietRoom(out.message + questFound(r, out.item, out.gold))
@@ -2610,6 +2706,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         lines.forEach { add(it) }
         Spells.startingScrolls(r, dice)?.let { add(it) }
         journal("Chose the ${sub.name} subclass.")
+        Sfx.named("sfx-unlock")
         persist()
         bump()
         Speech.announce("Subclass chosen. ${sub.name}. ${sub.desc} Passive: ${sub.passive}")
@@ -2724,6 +2821,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return "Not enough gold. Need ${Home.cost}g, have ${game.wallet.gold}g."
         }
         syncGold()
+        Sfx.named("sfx-unlock")
         Speech.announce("Home purchased! Your dwelling is now available from the dungeon action buttons.")
         return ""
     }
@@ -2734,6 +2832,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return "Need ${Home.bedCost}g."
         }
         syncGold()
+        Sfx.named("sfx-confirm")
         Speech.announce("Bed purchased! Sleep at home to restore HP and SP fully.")
         return ""
     }
@@ -2748,6 +2847,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         persist()
         bump()
         dream = dr
+        Sfx.named("sfx-confirm")
         Speech.announce("You sleep deeply. HP and SP fully restored. ${dr.title}. ${dr.story} ${dr.buff}")
     }
 
@@ -2782,6 +2882,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return "The fireworks are reloading. Wait a moment."
         }
         fireworksReady = now + 8000
+        Sfx.named("sfx-firework")
         val xp = 50 + dice.roll(0..49)
         val levels = Progression.gainXP(run, xp)
         add("🎆 You launch fireworks into the night sky! +$xp XP")
@@ -2794,7 +2895,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     fun useSkillOrb(index: Int): String {
         val (used, msg) = Home.useSkillOrb(index, run.cls, game.store)
-        if (used) { run.skillLevels = Home.skillLevels(game.store); persist(); bump() }
+        if (used) { Sfx.named("sfx-unlock"); run.skillLevels = Home.skillLevels(game.store); persist(); bump() }
         Speech.announce(msg)
         return msg
     }
@@ -2802,6 +2903,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun upgradeSkill(name: String): String {
         val msg = Home.upgradeSkill(run.cls, name, game.store, game.wallet)
         if ("upgraded" in msg) {
+            Sfx.named("sfx-unlock")
             run.skillLevels = Home.skillLevels(game.store)
             syncGold()
             Speech.announce(msg)
@@ -2836,6 +2938,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun forgeCraft(id: String): String {
         val w = WeaponForge.craft(id, game.store, dice) ?: return "Not enough materials.".also { Speech.announce(it) }
         forged = w
+        Sfx.named("sfx-confirm")
         val range = w.weaponAttack
         val fx = w.forgeEffect?.let { WeaponForge.effect(it) }
         Speech.announce("Crafted ${w.name}! ATK ${range.first} to ${range.last}. " + (fx?.let { "Special effect: ${it.name}. ${it.desc}" } ?: "No special effect."))
@@ -2856,6 +2959,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun forgeKeep(): String {
         val w = forged ?: return ""
         val kept = WeaponForge.keep(w, game.store)
+        Sfx.named("sfx-loot")
         // Into this run's pack too, so it can be equipped now.
         run.inventory.add(kept)
         forged = null
@@ -2868,6 +2972,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     fun buyIngredient(id: String): String {
         val msg = Alchemy.buy(id, game.store, game.wallet)
+        if (msg.startsWith("Bought")) Sfx.named("sfx-select")
         syncGold()
         Speech.announce(msg)
         return msg
@@ -2880,6 +2985,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             return "Not enough ingredients."
         }
         run.inventory.add(b.potion)
+        Sfx.named("sfx-confirm")
         persist()
         bump()
         val p = b.potion
@@ -2893,12 +2999,14 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     fun sellElixir(name: String) {
         val msg = ElixirVendor.sell(name, run, game.wallet) ?: return
+        Sfx.named("sfx-select")
         syncGold()
         Speech.announce(msg)
     }
 
     fun buyDailyElixir(): String {
         val msg = ElixirVendor.buy(run, game.store, game.wallet)
+        if (msg.startsWith("Bought")) Sfx.named("sfx-confirm")
         syncGold()
         Speech.announce(msg)
         return msg
@@ -2918,6 +3026,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             Home.CaptureResult.Duplicate -> Speech.announce("You already have a ${e.name} as a minion.")
             Home.CaptureResult.Full -> Speech.announce("You already have ${Home.maxMinions} minions. Release one at Home first.")
             is Home.CaptureResult.Captured -> {
+                Sfx.stopCry()
+                Sfx.named("sfx-unlock")
                 add("🪤 ${e.name} captured as a minion!")
                 val done = r.roomsOnFloor >= r.floorRoomsNeeded
                 if (done) floorDone(r)
@@ -2978,7 +3088,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             GunState.Step.Fire -> {
                 val result = Guns.shoot(run, g, dice, Combat.Options(settings.classTraits))
                 achievements.trackGlobal("totalDmgDealt", result.playerDamage.toDouble())
-                spellDone(result)
+                spellDone(result, gun = true)
             }
         }
         bump()
@@ -3038,13 +3148,15 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             }
             else -> "📜 Failed to learn ${entry.name}. The scroll dissolved."
         }
+        Sfx.named(if (res == Spells.Purchase.LEARNED) "sfx-unlock" else "sfx-select")
         add(msg)
         persist()
         bump()
         Speech.announce(msg)
     }
 
-    private fun spellDone(result: TurnResult) {
+    /** [gun]: a shot has its own sound (GunBelt). */
+    private fun spellDone(result: TurnResult, gun: Boolean = false) {
         val r = run
         if (!result.acted) {
             Speech.announce(result.announcement ?: "You can't cast that now.")
@@ -3052,6 +3164,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         result.log.forEach { add(it) }
         track(r, result)
+        if (!gun) Sfx.named(if (result.playerDamage > 0) "sfx-crit" else "sfx-unlock")
+        if ((result.enemyDamage ?: 0) > 0) Sfx.named("sfx-hurt")
         var spoken = result.announcement ?: result.log.joinToString(" ")
         if (r.spellCooldown > 0) spoken += " Spells ready again in ${r.spellCooldown} turns."
         spoken += rewardFallen(result.alsoDefeated, r)
@@ -3105,6 +3219,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             Spells.Purchase.SCROLL -> "${entry.name} added to inventory. One time use in combat."
         }
         if (res !in setOf(Spells.Purchase.TOO_POOR, Spells.Purchase.ALREADY_HAVE_BOOK, Spells.Purchase.ALREADY_KNOWN)) {
+            Sfx.named("sfx-purchase")
             r.gold -= entry.cost
             game.wallet.spendGold(entry.cost)
             item?.let { r.inventory.add(it) }
@@ -3124,6 +3239,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun moveSpell(id: String, by: Int) {
         val r = run
         val (ids, to) = Spells.move(r.learnedSpells, id, by) ?: return
+        Sfx.named("sfx-select")
         r.learnedSpells = ids
         game.updateCharacter(characterIndex) {
             val hero = Spells.learned(it)
@@ -3215,6 +3331,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         }
         val r = run
         val line = TimeDescender.strike(r, action == PlayerAction.heavy, action == PlayerAction.defend, dice)
+        Sfx.named(if (line.startsWith("Miss")) "sfx-heavy-miss" else if (action == PlayerAction.defend) "sfx-select" else "sfx-attack")
         add(line)
         if (r.enemy?.isDead == true) { clockVictory(line); return }
         persist()
@@ -3234,6 +3351,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         game.wallet.addGold(gold)
         r.kills += 1
         achievements.increment("timeDescenderDefeated")
+        Sfx.named("sfx-victory")
         achievements.trackGlobal("totalKills")
         achievements.check()
         var msg = "⏳ The Time Descender crumbles. Time flows normally again. +$gold gold, +120 XP."
@@ -3278,6 +3396,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
             said += " Medusa spirit unlocked permanently. She guards those who showed her mercy."
         }
         achievements.increment("medusaMercy")
+        Sfx.named("sfx-unlock")
         achievements.check()
         finish(if (r.roomsOnFloor >= r.floorRoomsNeeded && r.roomsOnFloor > 0) Phase.floorCleared else Phase.exploring, said)
     }
@@ -3296,6 +3415,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         // button: wait a moment so it doesn't cut this off.
         val screenChanges = newPhase != phase
         val lowHp = r.hp > 0 && r.hp * 4 <= r.maxHp && lastHp * 4 > r.maxHp
+        if (lowHp) Sfx.named("sfx-sanity-warning")
         phase = newPhase
         if (newPhase == Phase.fighting) Sfx.stopWalk()  // The hunter's steps wait for the fight.
         lastHp = r.hp
