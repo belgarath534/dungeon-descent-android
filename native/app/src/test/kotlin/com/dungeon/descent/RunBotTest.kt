@@ -211,7 +211,7 @@ class RunBotTest {
         assertTrue(f.gritoUsed && f.buffAtk >= 2 && f.buffTurns == 3 && m.log.first().contains("VIVA MÉXICO"))
         assertTrue("a free action", m.phase == Phase.fighting && m.run.enemy?.hp == hp)
         assertTrue("once a fight", !m.canGrito)
-        assertTrue("El Grito is heard", Sfx.id("sfx-confirm") != 0)
+        assertTrue("El Grito is heard", Sfx.id("sfx-grito") != 0)
         val lines = m.log.size
         m.grito()
         assertTrue(m.log.size == lines)

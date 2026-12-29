@@ -2361,7 +2361,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         add(Festival.grito(run))
         persist()
         bump()
-        Sfx.named("sfx-confirm")
+        Sfx.named("sfx-grito")
         Speech.announce("Viva México! Your battle cry gives you plus ${run.fight.buffAtk} attack for 3 turns.")
     }
 
