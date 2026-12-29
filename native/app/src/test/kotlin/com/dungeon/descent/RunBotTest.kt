@@ -211,9 +211,12 @@ class RunBotTest {
         assertTrue(f.gritoUsed && f.buffAtk >= 2 && f.buffTurns == 3 && m.log.first().contains("VIVA MÉXICO"))
         assertTrue("a free action", m.phase == Phase.fighting && m.run.enemy?.hp == hp)
         assertTrue("once a fight", !m.canGrito)
-        assertTrue("El Grito is heard", Sfx.id("sfx-grito") != 0)
+        Sfx.attach(RuntimeEnvironment.getApplication())
+        val heard = mutableMapOf<String, Int>()
+        Sfx.heard = { n, res -> heard[n] = res }
         val lines = m.log.size
-        m.grito()
+        try { m.grito() } finally { Sfx.heard = null }
+        assertTrue("the crowd shouts: $heard", (heard["sfx-grito"] ?: 0) != 0)
         assertTrue(m.log.size == lines)
     }
 
