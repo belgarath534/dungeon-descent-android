@@ -77,6 +77,32 @@ object Sfx {
         if (id != 0) play(id, volume)
     }
 
+    /** The hunter's walk: his steps and growl, playing or still to come, that stop together. */
+    private val walkWaiting = mutableListOf<Runnable>()
+    private val walkPlaying = mutableListOf<MediaPlayer>()
+    internal val walkSounds get() = walkWaiting.size + walkPlaying.size
+
+    fun walk(res: Int, volume: Float, pan: Float, rate: Float, delaySeconds: Double) {
+        if (!on) return
+        lateinit var step: Runnable
+        step = Runnable {
+            walkWaiting.remove(step)
+            val p = (if (on) open(res, volume, pan, rate.coerceIn(0.5f, 2f)) else null) ?: return@Runnable
+            walkPlaying += p
+            p.setOnCompletionListener { walkPlaying.remove(it); it.release() }
+            try { p.start() } catch (_: Exception) { walkPlaying.remove(p); p.release() }
+        }
+        walkWaiting += step
+        main.postDelayed(step, (delaySeconds * 1000).toLong())
+    }
+
+    fun stopWalk() {
+        walkWaiting.forEach { main.removeCallbacks(it) }
+        walkWaiting.clear()
+        walkPlaying.forEach { try { it.release() } catch (_: Exception) {} }
+        walkPlaying.clear()
+    }
+
     /** One sound on repeat (the stalker's growl). */
     private var loop: MediaPlayer? = null
 

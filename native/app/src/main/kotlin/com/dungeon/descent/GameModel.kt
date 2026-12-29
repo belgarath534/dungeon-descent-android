@@ -332,6 +332,19 @@ class Settings(private val prefs: SharedPreferences) {
     val sfxOn get() = flag("sfx_on")
     val sfxVolume get() = prefs.getFloat("sfx_volume", 0.8f)
     fun setVolume(v: Float) = prefs.edit().putFloat("sfx_volume", v.coerceIn(0f, 1f)).apply()
+    /**
+     * Hunter Ears Only: his distance isn't spoken or shown, only heard.
+     * Ignored while sound effects are off (there would be nothing to go by).
+     */
+    val hunterEars get() = flag("hunter_ears", false)
+    val hunterEarsOnly get() = hunterEars && sfxOn && sfxVolume > 0f
+    /** Turns Ears Only on or off; returns the line to speak. */
+    fun toggleHunterEars(): String {
+        set("hunter_ears", !hunterEars)
+        return if (hunterEars) "Ears Only on. The hunter's distance is hidden. Listen for his footsteps." +
+            (if (hunterEarsOnly) "" else " Sound effects are off, so the distance is still announced for now.")
+        else "Ears Only off. The hunter's distance is announced."
+    }
     /** The forest and other places' background sound. */
     val ambientOn get() = flag("ambient_on")
     /** The game's music (the iPhone's swift_music_on, swift_music_volume). */

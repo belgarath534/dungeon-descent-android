@@ -96,7 +96,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
                 if (TimeDescender.hasChronoArmor(saved)) clockWindow = true else clockCycle(3.0)
             }
             saved.hunter?.let { h ->
-                add(Hunter.line(h.dist))
+                if (!game.settings.hunterEarsOnly) add(Hunter.line(h.dist))
                 hunterChoice = h.dist <= 2 && phase != Phase.fighting
             }
             lastHp = saved.hp
@@ -1704,7 +1704,8 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Blacksmith.onFloor(r)?.let { add(it) }
         var floorLine = ""
         WhisperingForest.onFloor(r)?.let { add(it); floorLine += " $it" }
-        Hunter.newFloor(r)?.let { line ->
+        Hunter.newFloor(r)?.let { full ->
+            val line = if (game.settings.hunterEarsOnly) "🏹 New floor. The hunter falls behind." else full
             add(line)
             floorLine = " $line"
             hunterSounds(r.hunter?.dist ?: 10)
@@ -1874,6 +1875,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     /** Leaves the dungeon with the run saved. */
     fun fleeDungeon() {
         Sfx.stopLoop()
+        stopHeartbeat()
         conductorSleep()
         persist()
         game.saveNow()
@@ -2095,8 +2097,10 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     }
 
     private fun closer(dist: Int, line: String) {
-        add(line)
-        hunterLine = line
+        // Ears Only: no number, only his sounds, until you must choose.
+        val heard = if (!game.settings.hunterEarsOnly) line else if (dist <= 2) "🏹 The hunter has found you. Fight or run." else ""
+        if (heard.isNotEmpty()) add(heard)
+        hunterLine = heard
         hunterAsk = dist <= 2
         hunterSounds(dist)
     }
@@ -2114,11 +2118,19 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
 
     private fun hunterSounds(dist: Int) {
         Tones.hunterPulse(dist)
+        Spatial.hunterSteps(dist, lastMove?.opposite ?: Compass.south)
+        startHeartbeat(dist)
+    }
+
+    private fun startHeartbeat(dist: Int) {
         main.removeCallbacks(heartbeat)
         if (Hunter.heartbeat(dist) != null) main.post(heartbeat)
     }
 
-    private fun stopHeartbeat() = main.removeCallbacks(heartbeat)
+    private fun stopHeartbeat() {
+        main.removeCallbacks(heartbeat)
+        Sfx.stopWalk()
+    }
 
     /** Stand your ground. The Hunter is a boss: there's no fleeing. */
     fun hunterFight() {
@@ -2220,6 +2232,29 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         bump()
         Speech.announce(if (on) "Hunter Mode enabled. Something stirs in the dark. It is 10 rooms behind you."
             else "Hunter Mode disabled. The dungeon is silent again.")
+    }
+
+    /** Hunter Ears Only: hide his distance, or announce it again. */
+    fun toggleHunterEars() {
+        val said = game.settings.toggleHunterEars()
+        bump()
+        Speech.announce(said)
+    }
+
+    // MARK: Fourth of July
+
+    val canEaglesCry: Boolean get() = phase == Phase.fighting && Festival.canEaglesCry(run)
+
+    /** Eagle's Cry: the enemy's next 3 hits are weaker. A free action. */
+    fun eaglesCry() {
+        if (!canEaglesCry) return
+        val already = run.fight.softenHits > 0
+        val msg = Festival.eaglesCry(run)
+        add(msg)
+        persist()
+        bump()
+        if (!already) Sfx.play(R.raw.sfx_eagle_cry)
+        Speech.announce(msg)
     }
 
     // MARK: The Echo Chamber (12.5)
@@ -2386,6 +2421,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
     fun wake() {
         run.stalker?.let { s -> Sfx.startLoop(R.raw.monster_growl, s.growlVolume.toFloat(), s.pan.toFloat()) }
         if (run.conductor != null) conductorWake()
+        run.hunter?.let { startHeartbeat(it.dist) }
     }
 
     // MARK: The Conductor (12.1)
@@ -3247,6 +3283,7 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         val screenChanges = newPhase != phase
         val lowHp = r.hp > 0 && r.hp * 4 <= r.maxHp && lastHp * 4 > r.maxHp
         phase = newPhase
+        if (newPhase == Phase.fighting) Sfx.stopWalk()  // The hunter's steps wait for the fight.
         lastHp = r.hp
         persist()
         eventText = spoken

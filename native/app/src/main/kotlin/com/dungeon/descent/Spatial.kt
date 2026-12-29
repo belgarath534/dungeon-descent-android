@@ -55,6 +55,20 @@ object Spatial {
         for (i in 0 until 3) file(R.raw.sfx_footstep, point(d, 0.6 + i * 0.7), 0.8, delay = i * 0.28)
     }
 
+    /**
+     * The hunter walks (hunterSteps on iOS): slow, faint steps far away, fast
+     * ones right behind you, and a growl from two rooms.
+     */
+    fun hunterSteps(dist: Int, from: Compass) {
+        Sfx.stopWalk()
+        val count = if (dist >= 8) 2 else if (dist >= 5) 3 else if (dist >= 3) 4 else 6
+        val gap = if (dist >= 8) 1.3 else if (dist >= 5) 1.0 else if (dist >= 3) 0.65 else 0.42
+        val p = point(from, 1 + maxOf(1, dist) * 0.9)
+        fun play(res: Int, volume: Double, delay: Double) = Sfx.walk(res, (volume * p.volume).toFloat(), p.pan, p.lift.toFloat(), delay)
+        for (i in 0 until count) play(if (i % 2 == 0) R.raw.hunter_step_one else R.raw.hunter_step_two, 1.25, 0.3 + i * gap)
+        if (dist <= 2) play(R.raw.hunter_growl, if (dist <= 1) 1.25 else 0.9, 0.6)
+    }
+
     /** An enemy's cry from the doorway you walked through. */
     fun enemy(res: Int, from: Compass?) = file(res, point(from ?: Compass.north, 3.0))
 

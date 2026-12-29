@@ -48,6 +48,7 @@ fun CreateScreen(game: GameModel, onDone: () -> Unit) {
     var diff by remember { mutableStateOf(Difficulty.WANDERER) }
     var hardcore by remember { mutableStateOf(false) }
     var hunter by remember { mutableStateOf(false) }
+    var ears by remember { mutableStateOf(game.settings.hunterEars) }
     val spirits = remember {
         val earned = game.characters.flatMap { ch -> (ch.extra["earnedSpirits"] as? JsonArray)?.mapNotNull { it.asString() } ?: emptyList() }.toSet()
         Spirits.all.filter { it.rarity == "starter" || it.id in earned }
@@ -131,6 +132,20 @@ fun CreateScreen(game: GameModel, onDone: () -> Unit) {
             Text("Hunter: something follows you through the dungeon, a room closer every move. Fight it or run.",
                  modifier = Modifier.weight(1f), color = if (hunter) Danger else Dim)
             Switch(checked = hunter, onCheckedChange = null)
+        }
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = ears, role = Role.Switch, onValueChange = {
+                    val said = game.settings.toggleHunterEars()
+                    ears = game.settings.hunterEars
+                    Speech.announce(said)
+                })
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Hunter Ears Only: his distance is hidden. Listen for his footsteps.",
+                 modifier = Modifier.weight(1f), color = if (ears) Danger else Dim)
+            Switch(checked = ears, onCheckedChange = null)
         }
 
         Heading("Review")

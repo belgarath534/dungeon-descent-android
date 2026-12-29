@@ -93,7 +93,7 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Heading("Floor ${r.floor}: ${model.roomTitle}", big = true)
-        Status(r)
+        Status(r, model.game.settings.hunterEarsOnly)
         if (model.eventText.isNotEmpty()) InfoText(model.eventText, color = Dim)
         if (model.roomText.isNotEmpty() && model.phase == Phase.exploring) InfoText(model.roomText)
 
@@ -183,7 +183,9 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
             }
             model.hunterChoice -> {
                 Heading("🏹 The Hunter")
-                InfoText("It is ${r.hunter?.dist ?: 1} room${if ((r.hunter?.dist ?: 1) == 1) "" else "s"} away. Fight it, or sprint into the next room.", color = Danger)
+                val where = if (model.game.settings.hunterEarsOnly) "It has found you."
+                    else "It is ${r.hunter?.dist ?: 1} room${if ((r.hunter?.dist ?: 1) == 1) "" else "s"} away."
+                InfoText("$where Fight it, or sprint into the next room.", color = Danger)
                 ActionButton("⚔ Fight the hunter", model::hunterFight, spoken = "Fight the hunter. It is a boss: there is no fleeing.", primary = true)
                 ActionButton("🏃 Run", model::hunterRun, spoken = "Run, and sprint into the next room")
             }
@@ -218,7 +220,7 @@ fun DungeonScreen(model: RunModel, onLeave: () -> Unit) {
 }
 
 @Composable
-private fun Status(r: Run) {
+private fun Status(r: Run, hideHunter: Boolean) {
     val need = Progression.xpNeeded(r.level)
     val weapon = r.equippedWeapon?.name ?: "no weapon"
     val armor = r.equippedArmor?.name ?: "no armor"
@@ -231,7 +233,8 @@ private fun Status(r: Run) {
     )
     InfoText("⚔ $weapon · 🛡 $armor", spoken = "Weapon: $weapon. Armor: $armor.", color = Dim)
     r.hunter?.let { h ->
-        InfoText("🏹 Hunter: ${h.dist} room${if (h.dist == 1) "" else "s"} behind", spoken = "The hunter is ${h.dist} room${if (h.dist == 1) "" else "s"} behind you.",
+        if (hideHunter) InfoText("🏹 Hunter: somewhere in the dark", spoken = "The hunter is somewhere in the dark.", color = Dim)
+        else InfoText("🏹 Hunter: ${h.dist} room${if (h.dist == 1) "" else "s"} behind", spoken = "The hunter is ${h.dist} room${if (h.dist == 1) "" else "s"} behind you.",
             color = if (h.dist <= 3) Danger else Dim)
     }
 }
@@ -276,6 +279,9 @@ private fun Exploring(model: RunModel, onSpells: (SpellPage) -> Unit, onPage: (R
     ActionButton("⚙ Settings", onSettings, spoken = "Settings")
     ActionButton(if (r.hunter != null) "🏹 Hunter Mode: on" else "🏹 Hunter Mode: off", model::toggleHunter,
         spoken = if (r.hunter != null) "Hunter Mode is on. Turn it off" else "Hunter Mode is off. Turn it on: something will hunt you")
+    val ears = model.game.settings.hunterEars
+    ActionButton("👂 Hunter Ears Only: ${if (ears) "on" else "off"}", model::toggleHunterEars,
+        spoken = "Hunter Ears Only is ${if (ears) "on" else "off"}. It hides his distance, so you listen for his footsteps. Turn it ${if (ears) "off" else "on"}")
     ActionButton("🚪 Flee Dungeon", {
         onPage(RunPage.flee)
         Speech.announce("Flee dungeon? Press Flee to escape or Keep Fighting to continue. Your progress to floor ${r.floor} will be saved.", 0.6)
@@ -479,6 +485,8 @@ private fun Fight(model: RunModel, onSpells: () -> Unit) {
     ActionButton("🛡 Defend", { model.act(PlayerAction.defend) }, spoken = "Defend, reduces incoming damage")
     ActionButton("🏃 Flee", { model.act(PlayerAction.flee) }, spoken = "Attempt to flee combat")
     if (model.canSoulTrap) ActionButton("🪤 Soul Trap", model::soulTrap, spoken = "Use a Soul Trap to capture ${e.name} as a minion")
+    if (model.canEaglesCry) ActionButton("🦅 Eagle's Cry", model::eaglesCry,
+        spoken = "Eagle's Cry. The enemy's attack is reduced by 30 percent for 3 turns. Doesn't use your turn")
     model.gun?.let { g ->
         val (text, spoken) = GunBelt.label(g)
         ActionButton(text, model::pullTrigger, spoken = spoken)

@@ -115,6 +115,87 @@ class RunBotTest {
         }
     }
 
+    private fun newRun(name: String, hunter: Boolean): RunModel {
+        val game = GameModel(RuntimeEnvironment.getApplication())
+        game.create(PlayerCharacter.create(name, "Warrior", "Human", "Thief", GameData.dungeons[0], Difficulty.WANDERER, hunterMode = hunter))
+        return RunModel(game, game.characters.indexOfFirst { it.name == name }, resume = false)
+    }
+
+    /** One press of whatever the screen offers, winning every fight at once. */
+    private fun step(m: RunModel) {
+        val r = m.run
+        r.hp = r.maxHp
+        r.conductor = null; r.stalker = null
+        when {
+            m.levelUp != null -> m.continueAfterLevelUp()
+            r.skillChoices.isNotEmpty() && m.phase != Phase.fighting -> m.pickSkill(r.skillChoices.first())
+            m.phase == Phase.fighting -> { r.enemy?.hp = 1; m.act(PlayerAction.attack) }
+            m.phase == Phase.event -> if (r.echo != null) m.echoPress(r.echo!!.notes[r.echo!!.entered]) else m.chooseEvent(m.pendingEvent!!.choices.size - 1)
+            m.phase == Phase.floorCleared -> m.descend()
+            m.phase == Phase.shopping -> m.leaveShop()
+            else -> m.move("north")
+        }
+    }
+
+    @Test fun earsOnlyHidesTheHuntersDistance() {
+        val m = newRun("Listener", hunter = true)
+        val s = m.game.settings
+        val number = Regex("hunter.*\\d+ rooms|\\d rooms? away|THREE rooms|TWO rooms|ONE room\\.", RegexOption.IGNORE_CASE)
+        try {
+            assertTrue("off until you turn it on", !s.hunterEarsOnly)
+            m.toggleHunterEars()
+            assertTrue(s.hunterEarsOnly)
+            val heard = mutableListOf<String>()
+            var steps = 0
+            while (!m.hunterChoice && m.run.hunter != null && steps++ < 200) {
+                val before = m.log.size
+                step(m)
+                heard += m.log.take(maxOf(0, m.log.size - before))
+            }
+            assertTrue("no distance in: ${heard.filter { number.containsMatchIn(it) }}", heard.none { number.containsMatchIn(it) })
+            assertTrue("it still finds you: ${heard.take(5)}", heard.any { it.contains("The hunter has found you") || it.contains("The hunter catches you") })
+            // With the sound off there is nothing to listen to: the distance comes back.
+            s.set("sfx_on", false)
+            assertTrue(s.hunterEars && !s.hunterEarsOnly)
+        } finally {
+            s.set("sfx_on", true)
+            s.set("hunter_ears", false)
+        }
+    }
+
+    @Test fun theHuntersStepsStopTogether() {
+        Sfx.on = true
+        Spatial.hunterSteps(10, Compass.south)
+        assertTrue("two slow steps far away: ${Sfx.walkSounds}", Sfx.walkSounds == 2)
+        Spatial.hunterSteps(1, Compass.south)
+        assertTrue("six steps and a growl, the old ones dropped: ${Sfx.walkSounds}", Sfx.walkSounds == 7)
+        Sfx.stopWalk()
+        assertTrue(Sfx.walkSounds == 0)
+        // Leaving the dungeon silences him.
+        val m = newRun("Leaver", hunter = true)
+        m.move("north")
+        Spatial.hunterSteps(3, Compass.south)
+        m.fleeDungeon()
+        assertTrue(Sfx.walkSounds == 0)
+    }
+
+    @Test fun eaglesCryOnTheFourthOfJuly() {
+        val m = newRun("Eagle", hunter = false)
+        var steps = 0
+        while (m.phase != Phase.fighting && steps++ < 200) step(m)
+        assertTrue(m.phase == Phase.fighting)
+        m.run.event = null
+        assertTrue("only on July 4th", !m.canEaglesCry)
+        m.run.event = "july4"
+        assertTrue(m.canEaglesCry)
+        val hp = m.run.enemy?.hp
+        m.eaglesCry()
+        assertTrue(m.run.fight.softenHits == 3 && m.log.first().contains("The eagle screams"))
+        m.eaglesCry()
+        assertTrue(m.run.fight.softenHits == 3 && m.log.first().contains("already active"))
+        assertTrue("a free action", m.phase == Phase.fighting && m.run.enemy?.hp == hp)
+    }
+
     /** Brings Medusa down in The Hollow, then lowers or raises the shield. */
     private fun medusaDown(name: String): RunModel {
         val game = GameModel(RuntimeEnvironment.getApplication())

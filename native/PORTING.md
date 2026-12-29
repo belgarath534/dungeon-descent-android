@@ -86,7 +86,10 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    Hunter Mode: on at creation or from the run, it closes in a room each
    move and each won fight, with its pulse and heartbeat; fight it or run
    at two rooms; caught costs a life. Sound effects are the game's own files
-   (heartbeat, jump scare, growl) in res/raw.
+   (heartbeat, jump scare, growl) in res/raw. The hunter's footsteps get
+   faster and louder as he nears, from the way you came (Spatial.hunterSteps);
+   Hunter Ears Only hides his distance. Eagle's Cry (July 4th) has its button
+   and its eagle.
    Boss riddles (with their timer), the boss timer, the Abyssal rhythm and
    the Medusa choice (raise the shield or lower it; she walks with you until
    her father is found) are in, and the Shadow World stalker floor (its
