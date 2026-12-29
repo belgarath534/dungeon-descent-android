@@ -196,6 +196,26 @@ class RunBotTest {
         assertTrue("a free action", m.phase == Phase.fighting && m.run.enemy?.hp == hp)
     }
 
+    @Test fun elGritoOnMexicanIndependence() {
+        val m = newRun("Grito", hunter = false)
+        var steps = 0
+        while (m.phase != Phase.fighting && steps++ < 200) step(m)
+        assertTrue(m.phase == Phase.fighting)
+        m.run.event = null
+        assertTrue("only on Mexican Independence", !m.canGrito)
+        m.run.event = "mexico"
+        assertTrue(m.canGrito && !m.canEaglesCry)
+        val hp = m.run.enemy?.hp
+        m.grito()
+        val f = m.run.fight
+        assertTrue(f.gritoUsed && f.buffAtk >= 2 && f.buffTurns == 3 && m.log.first().contains("VIVA MÉXICO"))
+        assertTrue("a free action", m.phase == Phase.fighting && m.run.enemy?.hp == hp)
+        assertTrue("once a fight", !m.canGrito)
+        val lines = m.log.size
+        m.grito()
+        assertTrue(m.log.size == lines)
+    }
+
     /** Brings Medusa down in The Hollow, then lowers or raises the shield. */
     private fun medusaDown(name: String): RunModel {
         val game = GameModel(RuntimeEnvironment.getApplication())

@@ -2257,6 +2257,20 @@ class RunModel(val game: GameModel, private val characterIndex: Int, resume: Boo
         Speech.announce(msg)
     }
 
+    // MARK: Independencia de México
+
+    val canGrito: Boolean get() = phase == Phase.fighting && Festival.canGrito(run) && !run.fight.gritoUsed
+
+    /** ¡El Grito!, once a fight. A free action. */
+    fun grito() {
+        if (!canGrito) return
+        add(Festival.grito(run))
+        persist()
+        bump()
+        Sfx.named("sfx-confirm")
+        Speech.announce("Viva México! Your battle cry gives you plus ${run.fight.buffAtk} attack for 3 turns.")
+    }
+
     // MARK: The Echo Chamber (12.5)
 
     /** The note sounding now, lit on the screen. */

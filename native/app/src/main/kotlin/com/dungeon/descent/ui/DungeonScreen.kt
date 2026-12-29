@@ -487,6 +487,8 @@ private fun Fight(model: RunModel, onSpells: () -> Unit) {
     if (model.canSoulTrap) ActionButton("🪤 Soul Trap", model::soulTrap, spoken = "Use a Soul Trap to capture ${e.name} as a minion")
     if (model.canEaglesCry) ActionButton("🦅 Eagle's Cry", model::eaglesCry,
         spoken = "Eagle's Cry. The enemy's attack is reduced by 30 percent for 3 turns. Doesn't use your turn")
+    if (model.canGrito) ActionButton("🇲🇽 ¡El Grito!", model::grito,
+        spoken = "El Grito, Mexican Independence battle cry. Plus 30 percent attack for 3 turns, once a fight. Doesn't use your turn")
     model.gun?.let { g ->
         val (text, spoken) = GunBelt.label(g)
         ActionButton(text, model::pullTrigger, spoken = spoken)

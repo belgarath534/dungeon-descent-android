@@ -89,7 +89,7 @@ Capacitor app needs Android 9). Version code starts at 100 (Capacitor is at 74).
    (heartbeat, jump scare, growl) in res/raw. The hunter's footsteps get
    faster and louder as he nears, from the way you came (Spatial.hunterSteps);
    Hunter Ears Only hides his distance. Eagle's Cry (July 4th) has its button
-   and its eagle.
+   and its eagle, and El Grito (Mexican Independence) its button.
    Boss riddles (with their timer), the boss timer, the Abyssal rhythm and
    the Medusa choice (raise the shield or lower it; she walks with you until
    her father is found) are in, and the Shadow World stalker floor (its
